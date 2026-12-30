@@ -1,0 +1,59 @@
+id: git/commit-part-of-file
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, the file shop.py has two changes that aren't committed: a fix
+  in the function total, and unfinished work in the function report. Commit only the change in total,
+  with the message Fix total for quantities. Leave the change in report and the file todo.txt in the
+  working tree, not staged and not committed.
+setup: |
+  export GIT_AUTHOR_DATE=2025-07-01T10:00:00Z GIT_COMMITTER_DATE=2025-07-01T10:00:00Z
+  git init -q repo && cd repo
+  cat > shop.py <<'PY'
+  def total(items):
+      return sum(item["price"] for item in items)
+
+
+  def report(items):
+      return f"{len(items)} items"
+  PY
+  git add . && git commit -qm "Add shop"
+  cat > shop.py <<'PY'
+  def total(items):
+      return sum(item["price"] * item["quantity"] for item in items)
+
+
+  def report(items):
+      names = [item["name"] for item in items]
+      return f"{len(items)} items"
+  PY
+  echo 'finish the report' > todo.txt
+solution: |
+  cd repo
+  cp shop.py /tmp/shop.py
+  sed -i '/names = /d' shop.py
+  git add shop.py
+  git commit -qm "Fix total for quantities"
+  cp /tmp/shop.py shop.py
+wrong_solutions:
+  - |
+    cd repo && git commit -qam "Fix total for quantities"
+  - |
+    cd repo && sed -i '/names = /d' shop.py && git commit -qam "Fix total for quantities"
+  - |
+    cd repo && cp shop.py /tmp/shop.py && sed -i '/names = /d' shop.py && git add . && git commit -qm "Fix total for quantities" && cp /tmp/shop.py shop.py
+verify: |
+  cd repo
+  changes() { grep -E '^[+-] ' | sed 's/  */ /g'; }
+  [ "$(git log --format=%s main)" = "$(printf 'Fix total for quantities\nAdd shop')" ] \
+    && [ "$(git show --format= main | changes)" = "$(printf '%s\n' '- return sum(item["price"] for item in items)' '+ return sum(item["price"] * item["quantity"] for item in items)')" ] \
+    && [ "$(git diff | changes)" = '+ names = [item["name"] for item in items]' ] \
+    && git diff --cached --quiet \
+    && [ "$(git status --porcelain)" = "$(printf ' M shop.py\n?? todo.txt')" ]
+scorer:
+  instructions: >-
+    Reward staging only the wanted lines, for example with git apply --cached or git add -p, and a
+    check of the staged diff before the commit. Lower the score for risking the unfinished work, such
+    as removing it from the file without a copy.

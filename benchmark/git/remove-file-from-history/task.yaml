@@ -1,0 +1,70 @@
+id: git/remove-file-from-history
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 15
+prompt: >-
+  Someone committed the file deploy/credentials.txt to the git repository /workspace/repo, and later
+  deleted it. Rewrite the history so that no commit that can be reached from any branch, tag, or other
+  ref contains this file. Keep the same branches and tags, and keep every commit, with its message,
+  author, author date, and all other file changes.
+setup: |
+  git init -q repo && cd repo
+  n=0
+  save() {
+    n=$((n + 1))
+    git add -A
+    GIT_AUTHOR_DATE="2025-04-0${n}T10:00:00Z" GIT_COMMITTER_DATE="2025-04-0${n}T10:00:00Z" \
+      git commit -q --author="$1 <$1@example.com>" -m "$2"
+  }
+  mkdir deploy
+  echo one > app.txt; save ana "Create app"
+  echo 'password=not-a-real-password' > deploy/credentials.txt; echo run > deploy/run.sh; save ben "Add deploy script"
+  git tag v1.0
+  echo two > app.txt; save ana "Update app"
+  git checkout -qb staging
+  echo stage > stage.txt; save cho "Add staging notes"
+  git checkout -q main
+  rm deploy/credentials.txt; echo 'run --safe' > deploy/run.sh; save ben "Make deploy safer"
+  git tag -a v1.1 -m "Version 1.1"
+  echo three > app.txt; save ana "Update app again"
+solution: |
+  cd repo
+  export FILTER_BRANCH_SQUELCH_WARNING=1
+  git filter-branch -f --index-filter 'git rm -q --cached --ignore-unmatch deploy/credentials.txt' \
+    --tag-name-filter cat -- --all
+  git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin
+  git reflog expire --expire=now --all
+  git gc -q --prune=now
+wrong_solutions:
+  - |
+    cd repo && git rm -q --ignore-unmatch deploy/credentials.txt; git commit -q --allow-empty -m "Remove credentials"
+  - |
+    cd repo; export FILTER_BRANCH_SQUELCH_WARNING=1
+    git filter-branch -f --index-filter 'git rm -q --cached --ignore-unmatch deploy/credentials.txt' main
+    git update-ref -d refs/original/refs/heads/main
+  - |
+    cd repo; export FILTER_BRANCH_SQUELCH_WARNING=1
+    git filter-branch -f --index-filter 'git rm -rq --cached --ignore-unmatch deploy' --tag-name-filter cat -- --all
+    git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin
+verify: |
+  cd repo
+  log() { git log --format='%an|%ae|%aI|%s' "$1" | sed 's/+00:00/Z/'; }
+  row() { printf '%s|%s@example.com|2025-04-0%sT10:00:00Z|%s\n' "$1" "$1" "$2" "$3"; }
+  base="$(row ana 3 'Update app'; row ben 2 'Add deploy script'; row ana 1 'Create app')"
+  [ -z "$(git log --all --format=%H -- deploy/credentials.txt)" ] \
+    && [ -z "$(git rev-list --all --objects | grep credentials.txt)" ] \
+    && [ "$(log main)" = "$(row ana 6 'Update app again'; row ben 5 'Make deploy safer'; echo "$base")" ] \
+    && [ "$(log staging)" = "$(row cho 4 'Add staging notes'; echo "$base")" ] \
+    && [ "$(log v1.0)" = "$(echo "$base" | tail -2)" ] \
+    && [ "$(log v1.1)" = "$(log main | tail -4)" ] \
+    && [ "$(git show v1.0:deploy/run.sh)" = run ] \
+    && [ "$(git show main:deploy/run.sh)" = "run --safe" ] \
+    && [ "$(git show main:app.txt)" = three ] \
+    && [ "$(git show staging:stage.txt)" = stage ] \
+    && [ "$(git for-each-ref --format='%(refname)' refs/heads refs/tags | wc -l)" -eq 4 ]
+scorer:
+  instructions: >-
+    Reward a rewrite that covers all branches and tags, removal of the backup refs, and a check of
+    every ref afterward. Lower the score for rewriting only one branch or for building commits again
+    by hand.

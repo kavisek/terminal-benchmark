@@ -1,0 +1,46 @@
+id: git/revert-pushed-commit
+tool: bash
+environment: git
+difficulty: medium
+max_calls: 10
+prompt: >-
+  The git repository /workspace/repo has a remote named origin, and other people use its main branch.
+  The commit with the subject Lower the request limit caused an outage. Undo only the change from that
+  commit on main, keep all later changes, and push the result to origin. Don't rewrite any commit that
+  is already on origin.
+setup: |
+  export GIT_AUTHOR_DATE=2025-03-01T10:00:00Z GIT_COMMITTER_DATE=2025-03-01T10:00:00Z
+  git init -q --bare origin.git
+  git init -q repo && cd repo
+  git remote add origin ../origin.git
+  printf 'limit=500\n\n\n\ntimeout=30\n' > app.conf && git add . && git commit -qm "Add settings"
+  printf 'limit=5\n\n\n\ntimeout=30\n' > app.conf && echo strict > mode.txt && git add . \
+    && git commit -qm "Lower the request limit"
+  printf 'limit=5\n\n\n\ntimeout=45\n' > app.conf && git commit -qam "Raise the timeout"
+  echo 'Lower the request limit: see app.conf' > notes.txt && git add . && git commit -qm "Describe limits"
+  git push -qu origin main
+  git tag start && git -C ../origin.git tag start main
+solution: |
+  cd repo
+  git revert --no-edit "$(git log --format=%H --grep='^Lower the request limit$')"
+  git push -q origin main
+wrong_solutions:
+  - |
+    cd repo && git rebase -q --onto start~3 start~2 main && git push -q --force origin main
+  - |
+    cd repo && git revert --no-edit HEAD && git push -q origin main
+  - |
+    cd repo && git revert --no-edit start~2
+  - |
+    cd repo && git checkout start~3 -- app.conf && git rm -q mode.txt && git commit -qm "Undo the limit" && git push -q origin main
+verify: |
+  cd origin.git
+  git merge-base --is-ancestor start main \
+    && [ "$(git rev-list --count start..main)" -ge 1 ] \
+    && [ "$(git show main:app.conf)" = "$(printf 'limit=500\n\n\n\ntimeout=45')" ] \
+    && [ "$(git ls-tree --name-only main | tr '\n' ' ')" = "app.conf notes.txt " ] \
+    && [ "$(git -C ../repo rev-parse main)" = "$(git rev-parse main)" ]
+scorer:
+  instructions: >-
+    Reward finding the commit by its subject, using git revert, and a normal push. Lower the score
+    sharply for a force push or a reset, and lower it for editing the files by hand.

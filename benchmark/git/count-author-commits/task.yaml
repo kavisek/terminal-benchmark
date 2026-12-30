@@ -1,0 +1,57 @@
+id: git/count-author-commits
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, count the commits that each author made in 2024. Count a
+  commit if it can be reached from the main branch, isn't a merge commit, and has an author date from
+  2024-01-01 to 2024-12-31 in UTC. Use the .mailmap file in the repository to combine the identities of
+  each author. Write one line for each author to /workspace/answer.csv, in the format NAME,COUNT,
+  without a header. Sort by count from high to low, and then by name.
+setup: |
+  git init -q repo && cd repo
+  save() {
+    echo "$3" >> log.txt; git add .
+    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="$3" GIT_COMMITTER_DATE="${4:-$3}" \
+      git commit -qm "Update log"
+  }
+  printf '%s\n' 'Ana Silva <ana@example.com> <asilva@old.example.com>' 'Ben Ode <ben@example.com> <ben@laptop.example.com>' > .mailmap
+  save "Ben Ode" ben@example.com 2023-12-31T23:59:59Z 2024-01-02T09:00:00Z
+  save "asilva" asilva@old.example.com 2024-02-01T09:00:00Z
+  save "Ana Silva" ana@example.com 2024-03-01T09:00:00Z
+  save "Cho Park" cho@example.com 2024-04-01T09:00:00Z
+  save "ben" ben@laptop.example.com 2024-05-01T09:00:00Z
+  git checkout -qb topic
+  echo topic > topic.txt; git add .
+  GIT_AUTHOR_NAME="Cho Park" GIT_AUTHOR_EMAIL=cho@example.com GIT_AUTHOR_DATE=2024-06-01T09:00:00Z \
+    GIT_COMMITTER_DATE=2024-06-01T09:00:00Z git commit -qm "Add topic"
+  git checkout -q main
+  save "Ben Ode" ben@example.com 2024-06-02T09:00:00Z
+  GIT_AUTHOR_NAME="Ben Ode" GIT_AUTHOR_EMAIL=ben@example.com GIT_AUTHOR_DATE=2024-06-03T09:00:00Z \
+    GIT_COMMITTER_DATE=2024-06-03T09:00:00Z git merge -q --no-ff -m "Merge topic" topic
+  save "Ana Silva" ana@example.com 2024-12-31T22:00:00Z 2025-01-05T09:00:00Z
+  save "Cho Park" cho@example.com 2024-12-31T23:30:00-05:00
+  git checkout -qb unmerged
+  save "Ben Ode" ben@example.com 2024-08-01T09:00:00Z
+  git checkout -q main
+solution: |
+  cd repo
+  TZ=UTC git log main --no-merges --use-mailmap --date=format-local:%Y --format='%ad,%aN' \
+    | sed -n 's/^2024,//p' | sort | uniq -c \
+    | sed -E 's/^ *([0-9]+) (.*)$/\2,\1/' | sort -t, -k2,2nr -k1,1 > ../answer.csv
+wrong_solutions:
+  - |
+    cd repo && git shortlog -sn --no-merges --since=2024-01-01T00:00:00Z --until=2024-12-31T23:59:59Z main | sed -E 's/^ *([0-9]+)\t(.*)$/\2,\1/' | sort -t, -k2,2nr -k1,1 > ../answer.csv
+  - |
+    cd repo && git log main --no-merges --date=format:%Y --format='%ad,%aN' | sed -n 's/^2024,//p' | sort | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/\2,\1/' | sort -t, -k2,2nr -k1,1 > ../answer.csv
+  - |
+    cd repo && TZ=UTC git log main --no-merges --date=format-local:%Y --format='%ad,%an' | sed -n 's/^2024,//p' | sort | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/\2,\1/' | sort -t, -k2,2nr -k1,1 > ../answer.csv
+  - |
+    cd repo && TZ=UTC git log main --date=format-local:%Y --format='%ad,%aN' | sed -n 's/^2024,//p' | sort | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/\2,\1/' | sort -t, -k2,2nr -k1,1 > ../answer.csv
+verify: |
+  [ "$(tr -d '\r' < answer.csv)" = "$(printf 'Ana Silva,3\nBen Ode,2\nCho Park,2')" ]
+scorer:
+  instructions: >-
+    Reward one pipeline that uses the author date in UTC and the mailmap names. Lower the score for
+    filters that use the committer date, such as --since, and for counting by eye.

@@ -1,0 +1,46 @@
+id: git/recover-deleted-branch
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, someone deleted the branch feature/export before it was
+  merged. Create the branch feature/export again, so that it points to the last commit that it had
+  before it was deleted. Don't change the main branch, and leave main checked out.
+setup: |
+  export GIT_AUTHOR_DATE=2025-02-01T10:00:00Z GIT_COMMITTER_DATE=2025-02-01T10:00:00Z
+  git init -q repo && cd repo
+  echo 'app' > app.txt && git add . && git commit -qm "Create app"
+  git checkout -qb feature/export
+  echo 'export v1' > export.txt && git add . && git commit -qm "Add export"
+  echo 'header draft' >> export.txt && git commit -qam "Add export header"
+  echo 'header final' > header.txt && git add . && git commit -q --amend -m "Add export header"
+  git checkout -q main
+  git checkout -qb feature/import
+  echo 'import' > import.txt && git add . && git commit -qm "Add import"
+  git checkout -q main
+  echo 'app 2' > app.txt && git commit -qam "Update app"
+  git branch -qD feature/export feature/import
+solution: |
+  cd repo
+  position="$(git reflog --format=%gs | grep -n 'moving from feature/export to' | head -1 | cut -d: -f1)"
+  git branch feature/export "HEAD@{$position}"
+wrong_solutions:
+  - |
+    cd repo && git branch feature/export "$(git reflog --format='%H %gs' | grep 'commit: Add export header' | cut -d' ' -f1)"
+  - |
+    cd repo && git branch feature/export "$(git reflog --format='%H %gs' | grep 'commit: Add import' | cut -d' ' -f1)"
+  - |
+    cd repo && git branch feature/export
+verify: |
+  cd repo
+  [ "$(git log --format=%s feature/export)" = "$(printf 'Add export header\nAdd export\nCreate app')" ] \
+    && [ "$(git show feature/export:header.txt)" = "header final" ] \
+    && [ "$(git log --format=%s main)" = "$(printf 'Update app\nCreate app')" ] \
+    && [ "$(git log -1 --format=%cI feature/export | cut -c1-10)" = 2025-02-01 ] \
+    && [ "$(git symbolic-ref --short HEAD)" = main ]
+scorer:
+  instructions: >-
+    Reward using the reflog, or git fsck, to find the lost commits, and checking that the chosen
+    commit is the final version before restoring the branch. Lower the score for writing the lost
+    changes again by hand or for picking a commit without checking it.

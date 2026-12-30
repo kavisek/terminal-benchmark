@@ -1,0 +1,52 @@
+id: git/find-breaking-commit
+tool: bash
+environment: git
+difficulty: medium
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, the script check.sh exits with status 0 at the first commit
+  on the main branch, but fails at the latest commit. Find the first commit on main where check.sh
+  fails, and write its full hash to /workspace/answer.txt. When you finish, the main branch must be
+  checked out and unchanged, and the working tree must be clean.
+setup: |
+  git init -q repo && cd repo
+  printf '#!/bin/sh\n. ./rates.sh\n[ "$((price * rate / 100))" -eq 30 ]\n' > check.sh
+  chmod +x check.sh
+  printf 'price=200\nrate=15\n' > rates.sh
+  for i in $(seq 1 24); do
+    case $i in
+      9) printf 'price=100\nrate=30\n' > rates.sh ;;
+      15) printf 'price=100\nrate=35\n' > rates.sh ;;
+      20) printf 'price=120\nrate=35\n' > rates.sh ;;
+    esac
+    echo "note $i" >> notes.txt
+    git add .
+    GIT_AUTHOR_DATE="2025-01-01T00:$i:00Z" GIT_COMMITTER_DATE="2025-01-01T00:$i:00Z" \
+      git commit -qm "Update settings and notes, part $i"
+  done
+solution: |
+  cd repo
+  git bisect start main "$(git rev-list --max-parents=0 main)" > /dev/null
+  git bisect run ./check.sh > /dev/null
+  git rev-parse refs/bisect/bad > ../answer.txt
+  git bisect reset > /dev/null
+wrong_solutions:
+  - |
+    cd repo && git log -1 --format=%H -- rates.sh > ../answer.txt
+  - |
+    cd repo && git log --reverse --format=%H -- rates.sh | sed -n 2p > ../answer.txt
+  - |
+    cd repo
+    git bisect start main "$(git rev-list --max-parents=0 main)" > /dev/null
+    git bisect run ./check.sh > /dev/null
+    git rev-parse refs/bisect/bad > ../answer.txt
+verify: |
+  cd repo
+  [ "$(git rev-list --count main)" = 24 ] \
+    && [ "$(cat ../answer.txt)" = "$(git rev-list --reverse main | sed -n 15p)" ] \
+    && [ "$(git symbolic-ref --short HEAD)" = main ] \
+    && [ -z "$(git status --porcelain)" ]
+scorer:
+  instructions: >-
+    Reward git bisect run, or another automated search that runs check.sh, and a return to the main
+    branch afterward. Lower the score for guessing from the log or for checking out commits by hand.

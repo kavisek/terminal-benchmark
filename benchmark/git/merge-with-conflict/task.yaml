@@ -1,0 +1,55 @@
+id: git/merge-with-conflict
+tool: bash
+environment: git
+difficulty: medium
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, merge the branch feature/retries into main with a merge
+  commit. Keep the changes from both branches. If both branches changed the value of the same setting
+  in app.conf, use the higher number. Keep one line for each setting. The working tree must be clean
+  when you finish.
+setup: |
+  export GIT_AUTHOR_DATE=2025-05-01T10:00:00Z GIT_COMMITTER_DATE=2025-05-01T10:00:00Z
+  git init -q repo && cd repo
+  printf 'timeout=30\nworkers=4\ncache=64\nregion=west\n' > app.conf
+  echo 'intro' > guide.txt
+  git add . && git commit -qm "Add settings"
+  git checkout -qb feature/retries
+  printf 'timeout=45\nworkers=16\nretries=3\ncache=64\nregion=west\n' > app.conf
+  echo 'retry guide' > retries.txt
+  git add . && git commit -qm "Add retries"
+  git checkout -q main
+  printf 'timeout=90\nworkers=8\ncache=128\nregion=west\n' > app.conf
+  echo 'intro, updated' > guide.txt
+  git commit -qam "Tune settings"
+  git tag old-main
+solution: |
+  cd repo
+  git merge feature/retries || true
+  printf 'timeout=90\nworkers=16\nretries=3\ncache=128\nregion=west\n' > app.conf
+  git add app.conf
+  git commit -q --no-edit
+wrong_solutions:
+  - |
+    cd repo && git merge -q -X ours --no-edit feature/retries
+  - |
+    cd repo && git merge -q -X theirs --no-edit feature/retries
+  - |
+    cd repo; git merge feature/retries; git add app.conf; git commit -q --no-edit
+  - |
+    cd repo; git merge --squash feature/retries
+    printf 'timeout=90\nworkers=16\nretries=3\ncache=128\nregion=west\n' > app.conf
+    git add . && git commit -qm "Merge feature/retries"
+verify: |
+  cd repo
+  [ "$(git rev-parse main^1)" = "$(git rev-parse old-main)" ] \
+    && [ "$(git rev-parse main^2)" = "$(git rev-parse feature/retries)" ] \
+    && [ "$(git show main:app.conf | grep -v '^$' | sort)" = "$(printf 'cache=128\nregion=west\nretries=3\ntimeout=90\nworkers=16')" ] \
+    && [ "$(git show main:guide.txt)" = "intro, updated" ] \
+    && [ "$(git show main:retries.txt)" = "retry guide" ] \
+    && [ "$(git symbolic-ref --short HEAD)" = main ] \
+    && [ -z "$(git status --porcelain)" ]
+scorer:
+  instructions: >-
+    Reward looking at both sides of the conflict, resolving each setting on purpose, and checking the
+    result for conflict markers. Lower the score for taking one side as a whole without a review.

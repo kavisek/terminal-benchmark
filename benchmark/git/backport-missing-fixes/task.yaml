@@ -1,0 +1,63 @@
+id: git/backport-missing-fixes
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, copy the bug fixes from main to the branch release/1.0. A bug
+  fix is a commit whose subject starts with fix:. Leave out a fix if release/1.0 already has a commit
+  with the same change, even if that commit has a different subject. Add one commit for each fix, in
+  the order that they have on main, and keep their subjects. Record the hash of the original commit in
+  each message, in the format that git cherry-pick -x uses. Don't change main.
+setup: |
+  git init -q repo && cd repo
+  n=10
+  save() {
+    n=$((n + 1))
+    git add .
+    GIT_AUTHOR_DATE="2025-08-${n}T10:00:00Z" GIT_COMMITTER_DATE="2025-08-${n}T10:00:00Z" git commit -qm "$1"
+  }
+  echo 'parser 1' > parser.txt; echo 'writer 1' > writer.txt; echo 'reader 1' > reader.txt; save "feat: create tools"
+  git branch release/1.0
+  echo 'parser 2' > parser.txt; save "fix: handle empty input"
+  echo 'theme' > theme.txt; save "feat: add themes"
+  echo 'writer 2' > writer.txt; save "fix: close files"
+  echo 'parser 3' > parser.txt; save "fix: handle long input"
+  echo 'notes on fix: rules' > notes.txt; save "docs: explain fix: subjects"
+  git checkout -q release/1.0
+  echo 'writer 2' > writer.txt; save "Close files after writing"
+  git checkout -q main
+solution: |
+  cd repo
+  commits="$(git cherry release/1.0 main | awk '$1 == "+" {print $2}' \
+    | while read -r hash; do git log -1 --format='%H %s' "$hash"; done | awk '$2 == "fix:" {print $1}')"
+  git checkout -q release/1.0
+  git cherry-pick -x $commits
+  git checkout -q main
+wrong_solutions:
+  - |
+    cd repo; commits="$(git log --reverse --format='%H %s' release/1.0..main | awk '$2 == "fix:" {print $1}')"
+    git checkout -q release/1.0
+    for c in $commits; do git cherry-pick -x --allow-empty --keep-redundant-commits $c; done
+  - |
+    cd repo; commits="$(git cherry release/1.0 main | awk '$1 == "+" {print $2}')"
+    git checkout -q release/1.0 && git cherry-pick -x $commits
+  - |
+    cd repo; commits="$(git log --reverse --format='%H %s' release/1.0..main | awk '$2 == "fix:" && !/close/ {print $1}')"
+    git checkout -q release/1.0 && git cherry-pick $commits
+verify: |
+  cd repo
+  b=release/1.0
+  original() { git log --format='%H %s' main | awk -v s="$1" '{h = $1; sub(/^[^ ]+ /, "")} $0 == s {print h}'; }
+  [ "$(git log --reverse --format=%s $b)" = "$(printf '%s\n' 'feat: create tools' 'Close files after writing' 'fix: handle empty input' 'fix: handle long input')" ] \
+    && git log -1 --format=%B $b~1 | grep -qxF "(cherry picked from commit $(original 'fix: handle empty input'))" \
+    && git log -1 --format=%B $b | grep -qxF "(cherry picked from commit $(original 'fix: handle long input'))" \
+    && [ "$(git show $b~1:parser.txt)" = "parser 2" ] \
+    && [ "$(git show $b:parser.txt)" = "parser 3" ] \
+    && [ "$(git ls-tree --name-only $b | tr '\n' ' ')" = "parser.txt reader.txt writer.txt " ] \
+    && [ "$(git rev-list --count main)" = 6 ]
+scorer:
+  instructions: >-
+    Reward comparing changes instead of subjects, for example with git cherry or git patch-id, and a
+    cherry-pick with -x in the right order. Lower the score for adding the hashes to the messages by
+    hand.

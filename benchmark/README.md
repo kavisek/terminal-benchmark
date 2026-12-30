@@ -2,13 +2,14 @@
 
 This dataset measures how well a model uses the `bash`, `python3`, and `zsh`
 tools. Each task runs in a new sandbox and is scored by the final state of the sandbox,
-not by the text of the tool call. The `bash` and `python3` tasks run in Docker, and the
-`macos` tasks run on GitHub Actions.
+not by the text of the tool call. The `macos` tasks run on GitHub Actions, and all
+other tasks run in Docker.
 
 | Category | Tool | Measures |
 |---|---|---|
 | `bash` | `bash` | Finding files, searching text with `grep`, changing files, and writing scripts |
 | `python3` | `python3` | Processing data, fixing code, writing modules, building command-line interfaces with `argparse`, and using pandas |
+| `git` | `bash` | Searching history, recovering and repairing branches, resolving conflicts, and rewriting commits |
 | `macos` | `zsh` | Finding files, apps, and settings on a Mac, using AppleScript, starting scripts at login, and reading memory, CPU, and GPU use |
 
 ## Before You Begin
@@ -86,7 +87,7 @@ The `Makefile` has a target for each common configuration of `make eval`:
 | Targets | What they change |
 |---|---|
 | `run_quick`, `run_thorough` | Run each task 1 time or 5 times |
-| `run_bash`, `run_python`, `run_grep`, `run_argparse`, `run_pandas` | Run only the tasks for that topic |
+| `run_bash`, `run_python`, `run_grep`, `run_argparse`, `run_pandas`, `run_git` | Run only the tasks for that topic |
 | `run_deepseek`, `run_glm`, `run_glm_flash`, `run_gpt_oss`, `run_nemotron`, `run_qwen`, `run_gemma` | Use a different model |
 
 To combine configurations, add variables to one target. For example, the following
@@ -196,6 +197,7 @@ Each folder in `benchmark/environments` defines one shared environment:
 |---|---|
 | `base` | Alpine Linux, Python 3.15, bash, and GNU command-line tools |
 | `pandas` | The same as `base`, plus pandas, NumPy, and openpyxl |
+| `git` | The same as `base`, plus Git, Perl, diff, and patch |
 | `macos` | A `sandbox-exec` profile instead of a `Dockerfile`. Only for tasks in the `macos` category |
 
 A run builds only the environments that the selected tasks use.

@@ -1,0 +1,49 @@
+id: git/squash-fixup-commits
+tool: bash
+environment: git
+difficulty: hard
+max_calls: 10
+prompt: >-
+  The branch feature/search in the git repository /workspace/repo is based on main and has commits
+  whose subjects start with fixup!. Combine each of these commits into the earlier commit that it
+  names. Keep the order and the messages of the other commits, keep the final content of the files,
+  and don't change the main branch.
+setup: |
+  export GIT_AUTHOR_DATE=2025-06-01T10:00:00Z GIT_COMMITTER_DATE=2025-06-01T10:00:00Z
+  git init -q repo && cd repo
+  save() { git add . && git commit -qm "$1"; }
+  echo base > app.txt; save "Create app"
+  git checkout -qb feature/search
+  echo 'index v1' > index.txt; save "Add search index"
+  echo 'query v1' > query.txt; save "Add search query"
+  echo 'index v2' > index.txt; save "fixup! Add search index"
+  echo 'help' > help.txt; save "Add search help"
+  echo 'query v2' > query.txt; save "fixup! Add search query"
+  echo 'index v3' > index.txt; save "fixup! Add search index"
+  git tag before-cleanup
+solution: |
+  cd repo
+  git checkout -q feature/search
+  GIT_SEQUENCE_EDITOR=: git rebase -q -i --autosquash main
+wrong_solutions:
+  - |
+    cd repo && git checkout -q feature/search && git reset -q --soft main && git commit -qm "Add search index"
+  - |
+    cd repo && git checkout -q feature/search && GIT_SEQUENCE_EDITOR="sed -i '/fixup!/d'" git rebase -q -i --no-autosquash main
+  - |
+    cd repo && git checkout -q feature/search && GIT_SEQUENCE_EDITOR="sed -i '/fixup!/s/^pick/fixup/'" git rebase -q -i --no-autosquash main
+verify: |
+  cd repo
+  b=feature/search
+  [ "$(git log --reverse --format=%s main..$b)" = "$(printf 'Add search index\nAdd search query\nAdd search help')" ] \
+    && git diff --quiet before-cleanup $b \
+    && [ "$(git show $b~2:index.txt)" = "index v3" ] \
+    && [ "$(git show $b~1:query.txt)" = "query v2" ] \
+    && [ "$(git diff --name-only $b~2 $b~1)" = query.txt ] \
+    && [ "$(git diff --name-only $b~1 $b)" = help.txt ] \
+    && [ "$(git log --format=%s main)" = "Create app" ] \
+    && [ ! -d .git/rebase-merge ]
+scorer:
+  instructions: >-
+    Reward an autosquash rebase that runs without an editor, and a comparison of the files before and
+    after. Lower the score for building the commits again by hand.

@@ -5,7 +5,7 @@ JUDGE_MODEL ?=
 RUNS ?= 3
 
 .DEFAULT_GOAL := help
-TOPIC_RUNS = run_bash run_python run_grep run_argparse run_pandas
+TOPIC_RUNS = run_bash run_python run_grep run_argparse run_pandas run_git
 MODEL_RUNS = run_deepseek run_glm run_glm_flash run_gpt_oss run_nemotron run_qwen run_gemma
 SPEED_RUNS = run_quick run_thorough
 
@@ -56,6 +56,7 @@ run_python: TASK = python3
 run_grep: TASK = bash/grep-*
 run_argparse: TASK = python3/argparse-*
 run_pandas: TASK = python3/pandas-*
+run_git: TASK = git
 
 run_deepseek: MODEL = deepseek-ai/DeepSeek-V4.1-Flash
 run_glm: MODEL = zai-org/GLM-5.4

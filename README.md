@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Terminal Benchmark is a dataset and evaluation tool that measures how well a large language model (LLM) uses the `bash`, `python3`, and `zsh` tools. It has 29 tasks that run in Docker, such as searching files with `grep`, building command-line interfaces with `argparse`, and transforming data with pandas. It also has 15 macOS tasks that run on GitHub Actions, such as finding files and apps, using AppleScript, and reading memory and CPU use. Each tool call runs in a sandbox without network access, and a script checks the final state of the sandbox. It is for engineers who compare models or build agents that run commands.
+Terminal Benchmark is a dataset and evaluation tool that measures how well a large language model (LLM) uses the `bash`, `python3`, and `zsh` tools. It has 39 tasks that run in Docker, such as searching files with `grep`, repairing Git repositories, building command-line interfaces with `argparse`, and transforming data with pandas. It also has 15 macOS tasks that run on GitHub Actions, such as finding files and apps, using AppleScript, and reading memory and CPU use. Each tool call runs in a sandbox without network access, and a script checks the final state of the sandbox. It is for engineers who compare models or build agents that run commands.
 
 ## QuickStart
 
@@ -34,7 +34,7 @@ To run the dataset, do the following:
    The first run also builds the sandbox images. The last line of the output is similar to the following:
 
    ```text
-   2026-12-30 02:32:30 INFO:  29 of 29 tasks are valid
+   2026-12-30 02:32:30 INFO:  39 of 39 tasks are valid
    ```
 
 For each task, the command checks that the reference solution passes, and that known wrong solutions fail.
@@ -182,7 +182,7 @@ The API key stays on your computer and is never sent to the container.
 | `make eval` | Evaluate a model on all Docker tasks |
 | `make run_quick`, `make run_thorough` | Evaluate with 1 or 5 runs per task |
 | `make run_bash`, `make run_python` | Evaluate one category |
-| `make run_grep`, `make run_argparse`, `make run_pandas` | Evaluate one topic |
+| `make run_grep`, `make run_argparse`, `make run_pandas`, `make run_git` | Evaluate one topic |
 | `make run_deepseek`, `make run_glm`, `make run_glm_flash`, `make run_gpt_oss`, `make run_nemotron`, `make run_qwen`, `make run_gemma` | Evaluate a specific model |
 | `make validate_macos` | Check the macOS tasks on GitHub Actions without calling a model |
 | `make run_macos` | Evaluate a model on the macOS tasks on GitHub Actions |

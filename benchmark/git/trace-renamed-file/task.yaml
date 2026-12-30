@@ -1,0 +1,43 @@
+id: git/trace-renamed-file
+tool: bash
+environment: git
+difficulty: medium
+max_calls: 10
+prompt: >-
+  In the git repository /workspace/repo, the file src/core/text.py was renamed more than once. Write
+  exactly two lines to /workspace/answer.txt: the path that the file had when it was first added, and
+  the number of commits on main that added, changed, or renamed the file, including the commits from
+  before it was renamed.
+setup: |
+  export GIT_AUTHOR_DATE=2025-09-01T10:00:00Z GIT_COMMITTER_DATE=2025-09-01T10:00:00Z
+  git init -q repo && cd repo
+  save() { git add -A && git commit -qm "$1"; }
+  mkdir -p lib src/core
+  echo start > readme.txt; save "Create project"
+  for i in $(seq 1 20); do echo "rule_$i = $i"; done > "lib/string helpers.py"; save "Add helpers"
+  echo 'rule_21 = 21' >> "lib/string helpers.py"; save "Add a rule"
+  for i in $(seq 1 20); do echo "other_$i = -$i"; done > lib/text.py; save "Add other rules"
+  git mv "lib/string helpers.py" lib/strings.py; save "Clean up names"
+  sed -i 's/rule_5 = 5/rule_5 = 50/' lib/strings.py; save "Change a rule"
+  echo more >> readme.txt; save "Update readme"
+  mkdir -p src/core; git mv lib/strings.py src/core/text.py; echo 'rule_22 = 22' >> src/core/text.py; save "Move code"
+  echo 'rule_23 = 23' >> src/core/text.py; save "Add the last rule"
+solution: |
+  cd repo
+  {
+    git log main --follow --diff-filter=A --format= --name-only -z -- src/core/text.py | tr '\0' '\n' | grep . | tail -1
+    git log main --follow --format=%H -- src/core/text.py | wc -l
+  } > ../answer.txt
+wrong_solutions:
+  - |
+    cd repo; { echo lib/strings.py; git log --format=%H -- src/core/text.py | wc -l; } > ../answer.txt
+  - |
+    cd repo; { git log --diff-filter=A --format= --name-only -- '*text.py' | tail -1; git log --format=%H -- '*text.py' | wc -l; } > ../answer.txt
+  - |
+    cd repo; { echo "lib/string helpers.py"; git log --format=%H -- src/core/text.py lib/strings.py | wc -l; } > ../answer.txt
+verify: |
+  [ "$(sed 's/^ *//; s/ *$//' answer.txt)" = "$(printf 'lib/string helpers.py\n6')" ]
+scorer:
+  instructions: >-
+    Reward git log with --follow, or another way to detect renames, for both answers. Lower the score
+    for searching by file name or for counting commits by eye.
