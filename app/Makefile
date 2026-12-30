@@ -42,4 +42,4 @@ test:
 	@echo "Building Docker image for testing..."
 	docker build -t $(TEST_IMAGE) .
 	@echo "Running tests in Docker container..."
-	docker run --rm $(TEST_IMAGE) pytest --cov=app --cov-report=term-missing -v
+	docker run --rm $(TEST_IMAGE) uv run pytest --cov=app --cov-report=term-missing -v
