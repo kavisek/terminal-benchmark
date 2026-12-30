@@ -55,6 +55,59 @@ uv run pytest --cov=./tests --black -rAP -s -vvv  # Run tests
 - Use `conftest.py` for shared fixtures
 - Run tests via Docker for consistency: `make test`
 
+## Benchmark Test Cases
+
+The `benchmark/` folder contains a dataset that measures how well a model uses the
+`bash` and `python3` tools. See `benchmark/README.md` for the full `task.yaml` format.
+
+### Layout
+
+- `benchmark/CATEGORY/NAME/task.yaml`: one case per folder. Prefix related cases with
+  their topic, such as `grep-`, `argparse-`, or `pandas-`.
+- `benchmark/environments/NAME/Dockerfile`: a shared sandbox image. Never put a
+  `Dockerfile` in a case folder.
+- `output/`: run results. Git ignores this folder.
+
+### Create a Case
+
+1. Pick one skill to test, and one or more traps that a careless solution falls into,
+   such as names with spaces, leading zeros, missing months, or duplicate rows.
+2. Copy an existing case folder, and set `id` to `CATEGORY/NAME`.
+3. Set `environment` to an existing environment. Create a new environment only if the
+   case needs packages that no environment has.
+4. Write `setup` so that it creates small, fixed input files that contain the traps.
+5. Write `prompt` so that it states every rule that `verify` checks: exact paths,
+   column names, order, rounding, and how to handle missing values. Name any package
+   that isn't in the standard library. Don't hint at the traps or the solution.
+6. Write `verify` so that it checks the final files, not the commands that were used,
+   and accepts every correct answer. Compare parsed values instead of raw text, and
+   allow for rounding. For scripts and functions, also test inputs that aren't in
+   `setup`.
+7. Write `solution`, and add at least one `wrong_solutions` entry for each trap. Each
+   entry must be a realistic mistake, not broken code.
+8. Write `scorer.instructions` for the LLM judge. Say what to reward and what to lower
+   the score for in this case. Cover the quality of the approach, which `verify` can't
+   check, such as robustness, efficiency, and readability. `verify` alone decides
+   whether a run passes.
+9. Set `max_calls` high enough to explore, solve, and check the work. Use 10 for a
+   typical case.
+
+### Check a Case
+
+1. Run `make run TASK=CATEGORY/NAME`. The reference solution must pass, and making no
+   tool call and every wrong solution must fail.
+2. Run `make eval TASK=CATEGORY/NAME`. This calls a paid API.
+3. If the model fails, read its messages in `output/`. Fix the case if the prompt is
+   unclear, `verify` rejects a correct answer, or the model ran out of calls. Don't
+   change a case only to make a model pass.
+
+### Rules
+
+- Sandboxes have no network access. Install packages in the environment `Dockerfile`.
+- Don't use random or time-dependent input, unless it has a fixed seed.
+- Never put real secrets or personal data in a case.
+- After you change an environment, run `make run` for all cases.
+
 ## Docker
 
 - Use official Python base images; multi-stage builds for smaller images
