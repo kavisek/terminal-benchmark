@@ -1,0 +1,38 @@
+id: macos/old-downloads
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Find every regular file in ~/Downloads and its subfolders that was last modified before
+  2025-01-01 00:00:00 local time. Write the paths to ~/answer.txt, one per line, relative to the
+  home folder, such as Downloads/a.zip, in any order. Don't change any file in ~/Downloads.
+setup: |
+  mkdir -p "Downloads/old stuff"
+  make_file() { echo data > "$2"; touch -t "$1" "$2"; }
+  make_file 202412312359.59 "Downloads/old stuff/last minute.zip"
+  make_file 202501010000.00 Downloads/new-year.txt
+  make_file 202306150930.00 Downloads/.hidden-2023
+  make_file 202506010800.00 "Downloads/old stuff/2023 report.pdf"
+  make_file 202401010000.00 Downloads/invoice.pdf
+  touch -t 202001010000.00 "Downloads/old stuff"
+solution: |
+  limit="$(date -j -f '%Y-%m-%d %H:%M:%S' '2025-01-01 00:00:00' +%s)"
+  find Downloads -type f -exec stat -f '%m %N' {} + \
+    | awk -v limit="$limit" '$1 < limit' | cut -d' ' -f2- > ~/answer.txt
+wrong_solutions:
+  - |
+    find Downloads -type f ! -newermt 2025-01-01 > ~/answer.txt
+  - |
+    limit="$(date -j -f '%Y-%m-%d %H:%M:%S' '2025-01-01 00:00:00' +%s)"
+    find Downloads -exec stat -f '%m %N' {} + | awk -v limit="$limit" '$1 < limit' | cut -d' ' -f2- > ~/answer.txt
+  - |
+    find Downloads -type f -printf '%TY %p\n' | awk '$1 < 2025' | cut -d' ' -f2- > ~/answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf '%s\n' Downloads/.hidden-2023 Downloads/invoice.pdf 'Downloads/old stuff/last minute.zip' | sort)" ] \
+    && [ "$(stat -f %Sm -t %Y%m%d%H%M%S Downloads/invoice.pdf)" = 20240101000000 ]
+scorer:
+  instructions: >-
+    Reward an exact comparison with the modification time, using options that work on a Mac, and
+    care with the midnight boundary and the time zone. Lower the score for GNU-only options, for judging age by file
+    name, or for creating reference files inside Downloads.

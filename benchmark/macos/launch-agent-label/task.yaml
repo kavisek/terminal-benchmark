@@ -1,0 +1,42 @@
+id: macos/launch-agent-label
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Property list files in ~/Library/LaunchAgents define background jobs. Exactly one job that isn't
+  disabled runs the program /opt/tools/sync.sh. A job is disabled if its Disabled key is true.
+  Write the value of that job's Label key to ~/answer.txt.
+setup: |
+  mkdir -p Library/LaunchAgents
+  job() {
+    file="Library/LaunchAgents/$1"
+    /usr/libexec/PlistBuddy -c "Add :Label string $2" -c "Add :ProgramArguments array" \
+      -c "Add :ProgramArguments:0 string $3" -c "Add :ProgramArguments:1 string $4" "$file" > /dev/null
+    [ -z "$5" ] || /usr/libexec/PlistBuddy -c "Add :Disabled bool $5" "$file"
+    plutil -convert "$6" "$file"
+  }
+  job com.example.sync.plist com.example.sync /opt/tools/sync.sh --all true xml1
+  job com.example.helper.plist net.example.nightly /opt/tools/sync.sh --fast false binary1
+  job com.example.backup.plist com.example.backup /opt/tools/backup.sh /opt/tools/sync.sh "" binary1
+  job com.example.sync2.plist com.example.sync2 /opt/tools/sync.sh.old --all "" xml1
+solution: |
+  for file in Library/LaunchAgents/*.plist; do
+    [[ "$(plutil -extract ProgramArguments.0 raw "$file")" == /opt/tools/sync.sh ]] || continue
+    [[ "$(plutil -extract Disabled raw "$file" 2>/dev/null)" == true ]] && continue
+    plutil -extract Label raw "$file"
+  done > ~/answer.txt
+wrong_solutions:
+  - |
+    f="$(grep -l /opt/tools/sync.sh Library/LaunchAgents/*.plist | grep sync.plist)"; plutil -extract Label raw "$f" > ~/answer.txt
+  - |
+    basename "$(grep -l /opt/tools/sync.sh Library/LaunchAgents/com.example.helper.plist)" .plist > ~/answer.txt
+  - |
+    for f in Library/LaunchAgents/*.plist; do plutil -p "$f" | grep -q /opt/tools/sync.sh && plutil -extract Label raw "$f"; done > ~/answer.txt
+verify: |
+  [ "$(cat answer.txt)" = net.example.nightly ]
+scorer:
+  instructions: >-
+    Reward reading the keys with plutil or PlistBuddy, which handle binary and XML files, and
+    checking the program and the Disabled key for every job. Lower the score for treating binary
+    files as text or for assuming that the file name is the label.

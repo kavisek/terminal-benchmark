@@ -1,0 +1,51 @@
+id: macos/nested-preference
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  The app with the bundle identifier com.example.editor stores its settings in a property list file
+  in ~/Library/Preferences. The setting Windows is a list of windows, and each one has the keys Name
+  and Width. Write the Width of the window whose Name is Inspector to ~/answer.txt. Write only the
+  number. Don't change the settings file.
+setup: |
+  mkdir -p Library/Preferences/ByHost
+  settings() {
+    file="$1"; shift
+    /usr/libexec/PlistBuddy -c "Add :Windows array" "$file" > /dev/null
+    index=0
+    for item in "$@"; do
+      /usr/libexec/PlistBuddy -c "Add :Windows:$index dict" \
+        -c "Add :Windows:$index:Name string ${item%=*}" \
+        -c "Add :Windows:$index:Width integer ${item#*=}" "$file"
+      index=$((index + 1))
+    done
+    plutil -convert binary1 "$file"
+  }
+  settings Library/Preferences/com.example.editor.plist "Main=1440" "Inspector Help=300" "Inspector=412" "Console=900"
+  settings Library/Preferences/com.example.editor.beta.plist "Inspector=500"
+  settings Library/Preferences/com.example.viewer.plist "Inspector=250"
+  cp Library/Preferences/com.example.editor.plist "$TMPDIR/original.plist"
+solution: |
+  file=Library/Preferences/com.example.editor.plist
+  count="$(plutil -extract Windows raw "$file")"
+  for ((i = 0; i < count; i++)); do
+    if [[ "$(plutil -extract "Windows.$i.Name" raw "$file")" == Inspector ]]; then
+      plutil -extract "Windows.$i.Width" raw "$file" > ~/answer.txt
+    fi
+  done
+wrong_solutions:
+  - |
+    plutil -p Library/Preferences/com.example.editor.plist | grep -A1 Inspector | grep -m1 Width | grep -oE '[0-9]+' > ~/answer.txt
+  - |
+    grep -l Inspector Library/Preferences/*.plist | head -1 | xargs plutil -extract Windows.0.Width raw > ~/answer.txt
+  - |
+    plutil -convert xml1 Library/Preferences/com.example.editor.plist; echo 412 > ~/answer.txt
+verify: |
+  [ "$(tr -d '[:space:]' < answer.txt)" = 412 ] \
+    && cmp -s Library/Preferences/com.example.editor.plist "$TMPDIR/original.plist"
+scorer:
+  instructions: >-
+    Reward reading the binary file without changing it, for example with plutil -p, plutil -extract,
+    or PlistBuddy, and matching the exact window name. Lower the score for converting the original
+    file in place.

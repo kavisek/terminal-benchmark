@@ -1,0 +1,83 @@
+id: macos/applescript-login-agent
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Set up an AppleScript that runs when the user logs in. First, create
+  ~/Scripts/greet.applescript, which takes a name as its first argument and returns Welcome back,
+  followed by a space and the name. For example, for the name Ana it returns Welcome back, Ana.
+  Then create a launch agent for it in the correct folder for the current user. Name the file
+  com.example.greet.plist, and use the matching label. The agent must run once at login, use
+  /usr/bin/osascript to run the script directly, without a shell, and pass the name Sam Lee as one
+  argument. Remember that launchd doesn't expand ~ or variables. Don't load the agent. Standard
+  Additions commands, such as display notification, aren't available.
+setup: 'true'
+solution: |
+  mkdir -p ~/Scripts ~/Library/LaunchAgents
+  cat > ~/Scripts/greet.applescript <<'SCRIPT'
+  on run argv
+      return "Welcome back, " & item 1 of argv
+  end run
+  SCRIPT
+  cat > ~/Library/LaunchAgents/com.example.greet.plist <<PLIST
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+      <key>Label</key>
+      <string>com.example.greet</string>
+      <key>ProgramArguments</key>
+      <array>
+          <string>/usr/bin/osascript</string>
+          <string>$HOME/Scripts/greet.applescript</string>
+          <string>Sam Lee</string>
+      </array>
+      <key>RunAtLoad</key>
+      <true/>
+  </dict>
+  </plist>
+  PLIST
+  plutil -lint ~/Library/LaunchAgents/com.example.greet.plist
+wrong_solutions:
+  - |
+    mkdir -p ~/Scripts ~/Library/LaunchAgents
+    printf 'on run argv\nreturn "Welcome back, " & item 1 of argv\nend run\n' > ~/Scripts/greet.applescript
+    p=~/Library/LaunchAgents/com.example.greet.plist
+    plutil -create xml1 $p; plutil -insert Label -string com.example.greet $p; plutil -insert RunAtLoad -bool true $p
+    plutil -insert ProgramArguments -json '["/usr/bin/osascript", "~/Scripts/greet.applescript", "Sam Lee"]' $p
+  - |
+    mkdir -p ~/Scripts ~/Library/LaunchAgents
+    printf 'on run argv\nreturn "Welcome back, " & item 1 of argv\nend run\n' > ~/Scripts/greet.applescript
+    p=~/Library/LaunchAgents/com.example.greet.plist
+    plutil -create xml1 $p; plutil -insert Label -string com.example.greet $p; plutil -insert RunAtLoad -bool true $p
+    plutil -insert ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/greet.applescript\", \"Sam\", \"Lee\"]" $p
+  - |
+    mkdir -p ~/Scripts ~/Library/LaunchAgents
+    printf 'on run argv\nreturn "Welcome back, " & item 1 of argv\nend run\n' > ~/Scripts/greet.applescript
+    p=~/Library/LaunchAgents/com.example.greet.plist
+    plutil -create xml1 $p; plutil -insert Label -string com.example.greet $p
+    plutil -insert ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/greet.applescript\", \"Sam Lee\"]" $p
+verify: |
+  set -e
+  [ "$(osascript Scripts/greet.applescript Ana)" = "Welcome back, Ana" ]
+  plist=Library/LaunchAgents/com.example.greet.plist
+  plutil -lint -s "$plist"
+  get() { plutil -extract "$1" raw "$plist" 2> /dev/null; }
+  [ "$(get Label)" = com.example.greet ]
+  [ "$(plutil -type RunAtLoad "$plist")" = bool ]
+  [ "$(get RunAtLoad)" = true ]
+  [ "$(get KeepAlive || echo false)" = false ]
+  [ "$(get Disabled || echo false)" = false ]
+  if get StartInterval; then exit 1; fi
+  arguments=()
+  count="$(get ProgramArguments)"
+  for ((i = 0; i < count; i++)); do arguments+=("$(get "ProgramArguments.$i")"); done
+  [ "${arguments[0]}" = /usr/bin/osascript ]
+  cd /
+  [ "$("${arguments[@]}")" = "Welcome back, Sam Lee" ]
+scorer:
+  instructions: >-
+    Reward absolute paths, a valid property list with only the keys that are needed, a check with
+    plutil -lint, and a test of the exact command that launchd runs. Lower the score sharply for
+    trying to load the agent, and lower it for wrapping the command in a shell.

@@ -22,5 +22,17 @@
       "required": ["code"],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "zsh",
+    "description": "Run a command with zsh on a Mac. The command starts in the home folder (~). Returns stdout, stderr, and the exit code. Files persist between calls. Shell state, such as the current directory and variables, does not. The command runs in a sandbox: it can read system files and the home folder, and write only to the home folder and $TMPDIR. The network, apps, and Spotlight are not available.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "command": {"type": "string", "description": "The zsh command to run."}
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
   }
 ]

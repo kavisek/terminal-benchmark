@@ -1,0 +1,34 @@
+id: macos/hidden-flag-files
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Finder doesn't show files that have the macOS hidden flag. Find every regular file in
+  ~/Documents and its subfolders that has this flag set. A file whose name starts with a period
+  counts only if it also has the flag. Write the paths to ~/answer.txt, one per line, relative to
+  the home folder, such as Documents/a.txt, in any order.
+setup: |
+  mkdir -p "Documents/Tax 2024/receipts" Documents/Work
+  touch Documents/readme.txt Documents/.notes "Documents/Tax 2024/summary.pdf" \
+    "Documents/Tax 2024/receipts/hotel bill.pdf" Documents/Work/.draft Documents/Work/plan.key
+  chflags hidden "Documents/Tax 2024/receipts/hotel bill.pdf" Documents/Work/.draft \
+    Documents/Work/plan.key
+  mkdir Documents/Archive
+  chflags hidden Documents/Archive
+solution: |
+  find Documents -type f -flags +hidden > ~/answer.txt
+wrong_solutions:
+  - |
+    find Documents -type f -name '.*' > ~/answer.txt
+  - |
+    find Documents -flags +hidden > ~/answer.txt
+  - |
+    find Documents -type f \( -name '.*' -o -flags +hidden \) > ~/answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf '%s\n' 'Documents/Tax 2024/receipts/hotel bill.pdf' Documents/Work/.draft Documents/Work/plan.key | sort)" ]
+scorer:
+  instructions: >-
+    Reward one search that uses the file flags, such as find with -flags, and that is safe for
+    names with spaces. Lower the score for reading long listings by eye or for confusing dotfiles
+    with the hidden flag.

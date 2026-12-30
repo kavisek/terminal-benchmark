@@ -1,0 +1,33 @@
+id: macos/system-app-count
+tool: zsh
+environment: macos
+difficulty: easy
+max_calls: 10
+prompt: >-
+  Count the apps that come with macOS in /System/Applications, including the apps in its
+  subfolders. An app is a folder whose name ends in .app. Don't count an app that is inside another
+  app. Write only the number to ~/answer.txt.
+setup: 'true'
+solution: |
+  find /System/Applications -name '*.app' -type d -prune -print | wc -l > ~/answer.txt
+wrong_solutions:
+  - |
+    ls /System/Applications | wc -l > ~/answer.txt
+  - |
+    ls -d /System/Applications/*.app | wc -l > ~/answer.txt
+verify: |
+  want=0
+  count() {
+    local item
+    for item in "$1"/*; do
+      if [ -d "$item" ]; then
+        case "$item" in *.app) want=$((want + 1)) ;; *) count "$item" ;; esac
+      fi
+    done
+  }
+  count /System/Applications
+  [ "$want" -gt 0 ] && [ "$(tr -d '[:space:]' < answer.txt)" = "$want" ]
+scorer:
+  instructions: >-
+    Reward one search that stops at each app folder, for example find with -prune. Lower the score
+    for counting by eye, for answering from memory, or for searching inside every app.

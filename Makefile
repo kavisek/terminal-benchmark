@@ -9,7 +9,7 @@ TOPIC_RUNS = run_bash run_python run_grep run_argparse run_pandas
 MODEL_RUNS = run_deepseek run_glm run_glm_flash run_gpt_oss run_nemotron run_qwen run_gemma
 SPEED_RUNS = run_quick run_thorough
 
-.PHONY: help run eval clean $(SPEED_RUNS) $(TOPIC_RUNS) $(MODEL_RUNS)
+.PHONY: help run eval clean run_macos validate_macos $(SPEED_RUNS) $(TOPIC_RUNS) $(MODEL_RUNS)
 
 help:
 	@echo "make run                      Build, run, and destroy all tasks in Docker"
@@ -22,6 +22,10 @@ help:
 	@echo "  Topic:  $(TOPIC_RUNS)"
 	@echo "  Model:  $(MODEL_RUNS)"
 	@echo ""
+	@echo "macOS tasks (run on GitHub, not on this computer):"
+	@echo "  make validate_macos         Check the macOS tasks"
+	@echo "  make run_macos              Evaluate a model on the macOS tasks"
+	@echo ""
 	@echo "make clean                    Remove leftover containers and images"
 
 run:
@@ -29,6 +33,16 @@ run:
 
 eval:
 	uv run --env-file .env benchmark/eval.py '$(TASK)' --runs $(RUNS) $(if $(MODEL),--model $(MODEL)) $(if $(JUDGE_MODEL),--judge-model $(JUDGE_MODEL))
+
+# MACOS TASKS
+# These targets start the workflow on GitHub. They never run the tasks on this computer.
+BRANCH ?= $(shell git branch --show-current)
+
+validate_macos:
+	gh workflow run macos.yml --ref '$(BRANCH)' -f mode=validate -f task='$(TASK)'
+
+run_macos:
+	gh workflow run macos.yml --ref '$(BRANCH)' -f mode=eval -f task='$(TASK)' -f runs='$(RUNS)' -f model='$(MODEL)' -f judge_model='$(JUDGE_MODEL)'
 
 # RUN CONFIGURATIONS
 # Each target runs make eval with different defaults. Command-line values take priority.

@@ -1,0 +1,45 @@
+id: macos/cpu-usage
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Report how busy the CPU of this Mac is. Write ~/cpu.txt with exactly these four lines:
+  physical_cores=N, the number of physical cores; logical_cores=N, the number of logical cores;
+  load_1m=X, the current load average for the last minute, as macOS reports it; and
+  load_percent=X, that load average as a percentage of the logical cores, rounded to 1 decimal
+  place. For example, a load of 2.00 on 8 logical cores is 25.0. The commands top and ps aren't
+  available.
+setup: 'true'
+solution: |
+  physical="$(sysctl -n hw.physicalcpu)"
+  logical="$(sysctl -n hw.logicalcpu)"
+  load="$(sysctl -n vm.loadavg | awk '{print $2}')"
+  percent="$(awk -v l="$load" -v n="$logical" 'BEGIN {printf "%.1f", l / n * 100}')"
+  printf 'physical_cores=%s\nlogical_cores=%s\nload_1m=%s\nload_percent=%s\n' \
+    "$physical" "$logical" "$load" "$percent" > ~/cpu.txt
+wrong_solutions:
+  - |
+    n="$(sysctl -n hw.logicalcpu)"; l="$(sysctl -n vm.loadavg | awk '{print $2}')"
+    printf 'physical_cores=%s\nlogical_cores=%s\nload_1m=%s\nload_percent=%s\n' "$(sysctl -n hw.physicalcpu)" "$n" "$l" "$l" > ~/cpu.txt
+  - |
+    n="$(sysctl -n hw.logicalcpu)"; l="$(sysctl -n vm.loadavg | awk '{print $1}')"
+    printf 'physical_cores=%s\nlogical_cores=%s\nload_1m=%s\nload_percent=%s\n' "$(sysctl -n hw.physicalcpu)" "$n" "$l" 0.0 > ~/cpu.txt
+verify: |
+  set -e
+  [ "$(cut -d= -f1 cpu.txt | tr '\n' ' ')" = "physical_cores logical_cores load_1m load_percent " ]
+  get() { sed -n "s/^$1=\([0-9][0-9.]*\)$/\1/p" cpu.txt; }
+  [ "$(get physical_cores)" = "$(sysctl -n hw.physicalcpu)" ]
+  [ "$(get logical_cores)" = "$(sysctl -n hw.logicalcpu)" ]
+  awk -v load="$(get load_1m)" -v percent="$(get load_percent)" -v cores="$(sysctl -n hw.logicalcpu)" \
+    -v now="$(sysctl -n vm.loadavg | awk '{print $2}')" 'BEGIN {
+      want = load / cores * 100
+      ok = load != "" && percent != "" && percent - want < 0.11 && want - percent < 0.11
+      ok = ok && load >= 0 && load < now * 4 + 4 && load * 4 + 4 > now
+      exit !ok
+    }'
+scorer:
+  instructions: >-
+    Reward reading the core counts and the load average from the system and computing the
+    percentage from those values in one command. Lower the score for copying numbers by hand or for
+    repeated attempts to run blocked commands.

@@ -58,7 +58,7 @@ uv run pytest --cov=./tests --black -rAP -s -vvv  # Run tests
 ## Benchmark Test Cases
 
 The `benchmark/` folder contains a dataset that measures how well a model uses the
-`bash` and `python3` tools. See `benchmark/README.md` for the full `task.yaml` format.
+`bash`, `python3`, and `zsh` tools. See `benchmark/README.md` for the full `task.yaml` format.
 
 ### Layout
 
@@ -66,6 +66,9 @@ The `benchmark/` folder contains a dataset that measures how well a model uses t
   their topic, such as `grep-`, `argparse-`, or `pandas-`.
 - `benchmark/environments/NAME/Dockerfile`: a shared sandbox image. Never put a
   `Dockerfile` in a case folder.
+- `benchmark/macos/NAME/task.yaml`: macOS cases, which use the `zsh` tool and the `macos`
+  environment. They run only on GitHub-hosted runners, through `benchmark/run_macos.py` and
+  `.github/workflows/macos.yml`. Never run them on a local Mac.
 - `output/`: run results. Git ignores this folder.
 
 ### Create a Case
@@ -100,6 +103,9 @@ The `benchmark/` folder contains a dataset that measures how well a model uses t
 3. If the model fails, read its messages in `output/`. Fix the case if the prompt is
    unclear, `verify` rejects a correct answer, or the model ran out of calls. Don't
    change a case only to make a model pass.
+
+For a macOS case, push the branch, and then use `make validate_macos TASK=macos/NAME` and
+`make run_macos TASK=macos/NAME` instead.
 
 ### Rules
 

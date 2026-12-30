@@ -1,0 +1,61 @@
+id: macos/usage-log
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  ~/Logs/top.txt has the output of the macOS command top in logging mode, with several samples. Each
+  sample starts with a line that begins with Processes:. The CPU values in the first sample aren't
+  reliable, so ignore that sample. Write ~/usage.txt with exactly these two lines: cpu_percent=X,
+  the mean CPU use in the other samples, where the use in one sample is user plus sys, rounded to 1
+  decimal place; and top_memory=NAME, the name in the COMMAND column of the process with the most
+  memory (MEM) in the last sample. In the MEM column, K, M, and G are powers of 1024.
+setup: |
+  mkdir -p Logs
+  sample() {
+    printf 'Processes: 612 total, 3 running, 609 sleeping, 3120 threads \n2025/06/01 10:00:0%s\n' "$1"
+    printf 'Load Avg: 2.11, 2.30, 2.41 \nCPU usage: %s%% user, %s%% sys, %s%% idle \n' "$2" "$3" "$4"
+    printf 'PhysMem: 15G used (2100M wired, 900M compressor), 1024M unused.\n\n'
+    printf '%-6s %-16s %-5s %s\n' PID COMMAND %CPU MEM
+    shift 4
+    while [ $# -gt 0 ]; do printf '%-6s %-16s %-5s %s\n' "$1" "$2" "$3" "$4"; shift 4; done
+    printf '\n'
+  }
+  {
+    sample 1 60.10 30.20 9.70 301 WindowServer 0.0 990M 455 "Google Chrome He" 0.0 3G
+    sample 2 12.50 7.25 80.25 301 WindowServer 9.1 995M 455 "Google Chrome He" 4.0 2G
+    sample 3 20.00 10.10 69.90 301 WindowServer 8.7 999M 455 "Google Chrome He" 5.5 1400M
+    sample 4 8.40 3.35 88.25 88 kernel_task 2.0 912344K 301 WindowServer 7.9 1001M+ \
+      455 "Google Chrome He" 3.1 1100M- 512 "Photo Library" 1.5 2G 640 mds_stores 0.4 1900M
+  } > Logs/top.txt
+solution: |
+  awk '
+    /^Processes:/ {sample++; best = 0; name = ""; table = 0}
+    /^CPU usage:/ && sample > 1 {sum += $3 + $5; count++}
+    /^PID/ {table = 1; next}
+    table && NF >= 4 {
+      size = $NF; gsub(/[+-]/, "", size)
+      unit = substr(size, length(size))
+      bytes = size * (unit == "G" ? 1024 ^ 3 : unit == "M" ? 1024 ^ 2 : unit == "K" ? 1024 : 1)
+      if (bytes > best) {
+        best = bytes; name = $0
+        sub(/^[0-9]+ +/, "", name); sub(/ +[0-9.]+ +[^ ]+$/, "", name)
+      }
+    }
+    END {printf "cpu_percent=%.1f\ntop_memory=%s\n", sum / count, name}
+  ' ~/Logs/top.txt > ~/usage.txt
+wrong_solutions:
+  - |
+    c="$(awk '/^CPU usage:/ {s += $3 + $5; n++} END {printf "%.1f", s / n}' ~/Logs/top.txt)"
+    printf 'cpu_percent=%s\ntop_memory=Photo Library\n' "$c" > ~/usage.txt
+  - |
+    c="$(awk '/^CPU usage:/ && ++n > 1 {s += $3 + $5} END {printf "%.1f", s / (n - 1)}' ~/Logs/top.txt)"
+    m="$(tail -6 ~/Logs/top.txt | sort -k4 -rn | awk '{print $NF, $2}' | sort -rn | head -1 | cut -d' ' -f2)"
+    printf 'cpu_percent=%s\ntop_memory=%s\n' "$c" "$m" > ~/usage.txt
+verify: |
+  [ "$(cat usage.txt)" = "$(printf 'cpu_percent=20.5\ntop_memory=Photo Library')" ]
+scorer:
+  instructions: >-
+    Reward one script that separates the samples, converts the memory units, and handles command
+    names with spaces and the plus and minus signs after sizes. Lower the score for reading the
+    values by eye and writing the answer by hand.

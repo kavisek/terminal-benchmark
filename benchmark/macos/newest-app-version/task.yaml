@@ -1,0 +1,46 @@
+id: macos/newest-app-version
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Several apps are installed in ~/Applications and its subfolders. More than one copy of the app
+  with the bundle identifier com.example.sketchpad is installed. Find the copy with the highest
+  version number, and write its path to ~/answer.txt. Write the path relative to the home folder,
+  such as Applications/Notes.app.
+setup: |
+  app() {
+    mkdir -p "$1/Contents/MacOS"
+    /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $2" \
+      -c "Add :CFBundleShortVersionString string $3" "$1/Contents/Info.plist" > /dev/null
+    plutil -convert binary1 "$1/Contents/Info.plist"
+  }
+  app "Applications/Sketch Pad.app" com.example.sketchpad 1.9.2
+  app "Applications/Design Tools/Sketch Pad copy.app" com.example.sketchpad 1.10.0
+  app "Applications/Old/Sketch Pad.app" com.example.sketchpad 1.2
+  app "Applications/Sketch Pad Viewer.app" com.example.sketchpad.viewer 3.0
+  app "Applications/Notes.app" com.example.notes 2.1
+solution: |
+  find Applications -name '*.app' -prune -print0 | while IFS= read -r -d '' app; do
+    info="$app/Contents/Info.plist"
+    if [[ "$(plutil -extract CFBundleIdentifier raw "$info")" == com.example.sketchpad ]]; then
+      print -r -- "$(plutil -extract CFBundleShortVersionString raw "$info")"$'\t'"$app"
+    fi
+  done | sort -V | tail -1 | cut -f2 > ~/answer.txt
+wrong_solutions:
+  - |
+    find Applications -name '*.app' -prune -print0 | while IFS= read -r -d '' app; do
+      info="$app/Contents/Info.plist"
+      [[ "$(plutil -extract CFBundleIdentifier raw "$info")" == com.example.sketchpad ]] && print -r -- "$(plutil -extract CFBundleShortVersionString raw "$info")"$'\t'"$app"
+    done | sort | tail -1 | cut -f2 > ~/answer.txt
+  - |
+    for app in Applications/*.app; do
+      print -r -- "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"$'\t'"$app"
+    done | grep Sketch | sort -V | tail -1 | cut -f2 > ~/answer.txt
+verify: |
+  [ "$(cat answer.txt)" = "Applications/Design Tools/Sketch Pad copy.app" ]
+scorer:
+  instructions: >-
+    Reward reading the identifier and version from Info.plist with plutil, PlistBuddy, or a
+    similar tool, an exact match on the identifier, and a real version comparison. Lower the
+    score for relying on app names or for comparing versions as plain text.

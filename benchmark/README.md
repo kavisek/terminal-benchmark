@@ -1,13 +1,15 @@
 # Tool Call Benchmark
 
-This dataset measures how well a model uses the `bash` and `python3` tools. Each
-task runs in a new Docker container and is scored by the final state of the
-container, not by the text of the tool call.
+This dataset measures how well a model uses the `bash`, `python3`, and `zsh`
+tools. Each task runs in a new sandbox and is scored by the final state of the sandbox,
+not by the text of the tool call. The `bash` and `python3` tasks run in Docker, and the
+`macos` tasks run on GitHub Actions.
 
 | Category | Tool | Measures |
 |---|---|---|
 | `bash` | `bash` | Finding files, searching text with `grep`, changing files, and writing scripts |
 | `python3` | `python3` | Processing data, fixing code, writing modules, building command-line interfaces with `argparse`, and using pandas |
+| `macos` | `zsh` | Finding files, apps, and settings on a Mac, using AppleScript, starting scripts at login, and reading memory, CPU, and GPU use |
 
 ## Before You Begin
 
@@ -20,7 +22,7 @@ From the repository root, run one of the following commands:
 
 | Command | Description |
 |---|---|
-| `make run` | Run all tasks |
+| `make run` | Run all Docker tasks |
 | `make run TASK=bash` | Run all tasks in a category |
 | `make run TASK=bash/rename-extensions` | Run one task |
 | `make clean` | Remove containers and images left by a run that was killed |
@@ -97,7 +99,36 @@ make run_pandas RUNS=1 MODEL=zai-org/GLM-5.4
 To add a configuration, add the target name to one of the lists in the `Makefile`, and
 then set its variables. `TASK` accepts a pattern, such as `python3/pandas-*`.
 
-### Judge Model
+## Run the macOS Tasks
+
+The macOS tasks run only on macOS runners that GitHub hosts. `make run` and `make eval`
+leave them out, and `run_macos.py` stops with an error on any other computer. To start
+the `.github/workflows/macos.yml` workflow, use the following commands:
+
+| Command | Description |
+|---|---|
+| `make validate_macos` | Check the tasks without calling a model |
+| `make run_macos` | Evaluate a model with a paid API |
+
+Both commands accept `TASK`, for example `TASK='macos/applescript-*'`. `make run_macos`
+also accepts `RUNS`, `MODEL`, and `JUDGE_MODEL`, and needs the `CRUSOE_API_KEY`
+repository secret. The workflow saves the `output` folder as an artifact of the run.
+
+Each tool call runs with `sandbox-exec` and the profile in
+`benchmark/environments/macos/sandbox.sb`. A command can read system files and a
+temporary home folder, and can write only to temporary folders. It can't use the network,
+control other apps, load launch agents, or read the API key. Before each run, the script
+tries to break these limits, and stops if an attempt works.
+
+The sandbox has the following effects on tasks:
+
+- AppleScript works, but Standard Additions and commands to other apps don't.
+- A task about startup checks the launch agent file and runs its command. It doesn't
+  load the agent or sign in again.
+- `top`, `ps`, Spotlight, and live GPU data aren't available. The GPU task and one of the
+  usage tasks read saved command output instead.
+
+## Judge Model
 
 After each run, a judge model reads the task, the `scorer.instructions` field, and the
 model's tool calls and messages, and then gives a score from 1 to 5 with a reason. The
@@ -159,13 +190,13 @@ Each task has its own folder, which contains a `task.yaml` file:
 
 ## Manage Environments
 
-Each folder in `benchmark/environments` contains the `Dockerfile` for one shared
-environment:
+Each folder in `benchmark/environments` defines one shared environment:
 
 | Environment | Contents |
 |---|---|
 | `base` | Alpine Linux, Python 3.15, bash, and GNU command-line tools |
 | `pandas` | The same as `base`, plus pandas, NumPy, and openpyxl |
+| `macos` | A `sandbox-exec` profile instead of a `Dockerfile`. Only for tasks in the `macos` category |
 
 A run builds only the environments that the selected tasks use.
 
@@ -181,4 +212,5 @@ and it must keep the container running.
 2. Set `environment` to the environment that the task needs.
 3. State every requirement that `verify` checks in `prompt`.
 4. Add at least one mistake that a model is likely to make to `wrong_solutions`.
-5. Run `make run TASK=CATEGORY/NAME`.
+5. Run `make run TASK=CATEGORY/NAME`. For a macOS task, push your branch, and then run
+   `make validate_macos TASK=macos/NAME`.

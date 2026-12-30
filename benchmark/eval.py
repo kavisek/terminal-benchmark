@@ -21,7 +21,6 @@ from validate import (
     BENCHMARK_DIR,
     built_environments,
     configure_logging,
-    environment_image,
     find_cases,
     handle_interrupt,
     run_script,
@@ -220,7 +219,7 @@ def evaluate(
     started = time.monotonic()
     result = {"id": task["id"], "run": run, "passed": False, "error": None}
     try:
-        with sandbox(environment_image(task["environment"]), task["setup"]) as box:
+        with sandbox(task["environment"], task["setup"]) as box:
             result |= run_agent(client, model, task, tool, box)
             verify = run_script(box, "bash", task["verify"])
         result["verify"] = script_result(verify)
@@ -339,8 +338,12 @@ def positive_int(value: str) -> int:
     return number
 
 
-def main() -> int:
-    """Evaluate the model and return the process exit code."""
+def main(macos_suite: bool = False) -> int:
+    """Evaluate the model and return the process exit code.
+
+    Args:
+        macos_suite: Whether to run the macOS cases instead of the Docker cases.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "task",
@@ -370,7 +373,7 @@ def main() -> int:
     if not api_key:
         logger.error("CRUSOE_API_KEY is not set")
         return 1
-    case_dirs = find_cases(args.task.strip("/"))
+    case_dirs = find_cases(args.task.strip("/"), macos_suite)
     if not case_dirs:
         logger.error("No tasks match %r", args.task)
         return 1
@@ -411,6 +414,9 @@ def main() -> int:
         status = "completed"
     except subprocess.CalledProcessError as error:
         logger.error("Environment build failed: %s", error.stderr.strip())
+        return 1
+    except RuntimeError as error:
+        logger.error("Can't start the run: %s", error)
         return 1
     except KeyboardInterrupt:
         logger.warning("Interrupted, cleaning up")

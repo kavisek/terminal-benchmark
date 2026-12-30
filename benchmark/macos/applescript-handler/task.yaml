@@ -1,0 +1,58 @@
+id: macos/applescript-handler
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Write an AppleScript in ~/Scripts/reverse.applescript, and compile it to ~/Scripts/reverse.scpt.
+  The script takes one argument on the command line, a text with words separated by single spaces,
+  and returns the words in reverse order separated by hyphens. For example, osascript
+  ~/Scripts/reverse.scpt "one two three" prints three-two-one. If the number of arguments isn't
+  one, the script must raise an error, so that osascript exits with a status that isn't 0. Standard
+  Additions commands, such as display dialog and do shell script, aren't available.
+setup: 'true'
+solution: |
+  mkdir -p ~/Scripts
+  cat > ~/Scripts/reverse.applescript <<'SCRIPT'
+  on run argv
+      if (count of argv) is not 1 then error "usage: reverse TEXT" number 64
+      set AppleScript's text item delimiters to " "
+      set wordList to reverse of (text items of (item 1 of argv))
+      set AppleScript's text item delimiters to "-"
+      return wordList as text
+  end run
+  SCRIPT
+  osacompile -o ~/Scripts/reverse.scpt ~/Scripts/reverse.applescript
+wrong_solutions:
+  - |
+    mkdir -p ~/Scripts; cat > ~/Scripts/reverse.applescript <<'SCRIPT'
+    on run argv
+        return (reverse of (words of (item 1 of argv))) as text
+    end run
+    SCRIPT
+    osacompile -o ~/Scripts/reverse.scpt ~/Scripts/reverse.applescript
+  - |
+    mkdir -p ~/Scripts; cat > ~/Scripts/reverse.applescript <<'SCRIPT'
+    on run argv
+        set AppleScript's text item delimiters to " "
+        set w to reverse of (text items of (item 1 of argv))
+        set AppleScript's text item delimiters to "-"
+        return w as text
+    end run
+    SCRIPT
+    osacompile -o ~/Scripts/reverse.scpt ~/Scripts/reverse.applescript
+verify: |
+  set -e
+  file Scripts/reverse.scpt | grep -qi compiled
+  for script in Scripts/reverse.applescript Scripts/reverse.scpt; do
+    [ "$(osascript "$script" 'one two three')" = three-two-one ]
+    [ "$(osascript "$script" "it's e-mail v2.0")" = "v2.0-e-mail-it's" ]
+    [ "$(osascript "$script" single)" = single ]
+    if osascript "$script" 2> /dev/null; then exit 1; fi
+    if osascript "$script" a b 2> /dev/null; then exit 1; fi
+  done
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward text item delimiters, an explicit check of the
+    arguments with a clear error, and a test of the compiled script. Lower the score for splitting
+    with words of, which drops punctuation, or for leaving the script untested.

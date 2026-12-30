@@ -1,0 +1,82 @@
+name: macOS benchmark
+
+on:
+  push:
+    paths:
+      - ".github/workflows/macos.yml"
+      - "benchmark/*.py"
+      - "benchmark/tools.json"
+      - "benchmark/environments/macos/**"
+      - "benchmark/macos/**"
+  pull_request:
+    paths:
+      - ".github/workflows/macos.yml"
+      - "benchmark/*.py"
+      - "benchmark/tools.json"
+      - "benchmark/environments/macos/**"
+      - "benchmark/macos/**"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check the tasks, or evaluate a model with a paid API
+        type: choice
+        options: [validate, eval]
+        default: validate
+      task:
+        description: Task ID or pattern (empty for all macOS tasks)
+        default: ""
+      runs:
+        description: Runs per task (eval only)
+        default: "3"
+      model:
+        description: Model to test (empty for the default)
+        default: ""
+      judge_model:
+        description: Judge model (empty for the default)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name != 'workflow_dispatch' || inputs.mode == 'validate'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check the tasks
+        env:
+          TASK: ${{ inputs.task }}
+        run: uv run benchmark/run_macos.py validate "$TASK"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-validate-results
+          path: output/
+
+  eval:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'eval'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Evaluate the model
+        env:
+          CRUSOE_API_KEY: ${{ secrets.CRUSOE_API_KEY }}
+          CRUSOE_MODEL: ${{ inputs.model }}
+          CRUSOE_JUDGE_MODEL: ${{ inputs.judge_model }}
+          TASK: ${{ inputs.task }}
+          RUNS: ${{ inputs.runs }}
+        run: uv run benchmark/run_macos.py eval "$TASK" --runs "$RUNS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-eval-results
+          path: output/

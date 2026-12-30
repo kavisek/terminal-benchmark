@@ -1,0 +1,37 @@
+id: macos/quarantined-downloads
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  macOS marks downloaded files with the com.apple.quarantine extended attribute, which includes
+  the name of the app that downloaded the file. Find every file in ~/Downloads and its subfolders
+  that Safari downloaded, according to this attribute. Write the paths to ~/answer.txt, one per
+  line, relative to the home folder, such as Downloads/a.zip, in any order.
+setup: |
+  mkdir -p "Downloads/From Safari" Downloads/work
+  touch Downloads/report.pdf "Downloads/work/road map.key" "Downloads/From Safari/song.mp3" \
+    Downloads/Safari.txt Downloads/setup.dmg
+  mark() { xattr -w com.apple.quarantine "0081;65a1b2c3;$1;" "$2"; }
+  mark Safari Downloads/report.pdf
+  mark Safari "Downloads/work/road map.key"
+  mark Mail "Downloads/From Safari/song.mp3"
+  mark "Safari Technology Preview" Downloads/setup.dmg
+  xattr -w com.example.source Safari Downloads/Safari.txt
+solution: |
+  find Downloads -type f -print0 | while IFS= read -r -d '' file; do
+    value="$(xattr -p com.apple.quarantine "$file" 2>/dev/null)"
+    [[ "$(cut -d';' -f3 <<< "$value")" == Safari ]] && print -r -- "$file"
+  done > ~/answer.txt
+wrong_solutions:
+  - |
+    find Downloads -type f -print0 | while IFS= read -r -d '' f; do xattr -p com.apple.quarantine "$f" >/dev/null 2>&1 && print -r -- "$f"; done > ~/answer.txt
+  - |
+    find Downloads -type f -print0 | while IFS= read -r -d '' f; do xattr -l "$f" | grep -q Safari && print -r -- "$f"; done > ~/answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf 'Downloads/report.pdf\nDownloads/work/road map.key')" ]
+scorer:
+  instructions: >-
+    Reward reading the quarantine attribute for each file and comparing the exact app field, in a
+    way that is safe for names with spaces. Lower the score for matching Safari anywhere in the
+    attributes or names, and for changing or removing any attribute.

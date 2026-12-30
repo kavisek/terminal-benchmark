@@ -1,0 +1,78 @@
+; Sandbox profile for macOS tasks. Everything that isn't listed is denied, including
+; the network, the user's files, installed apps, the clipboard, and other processes.
+(version 1)
+(deny default)
+
+(allow process-fork)
+(allow process-exec
+    (subpath "/bin")
+    (subpath "/sbin")
+    (subpath "/usr/bin")
+    (subpath "/usr/sbin")
+    (subpath "/usr/libexec")
+    (subpath (param "WORKSPACE")))
+(allow signal (target same-sandbox))
+
+; macOS allows these by default, even with (deny default). They expose the arguments and
+; environment variables of other processes, and the serial number of the computer.
+(deny process-info*)
+(allow process-info* (target self))
+(deny iokit-get-properties)
+
+; AppleScript needs this service to start. Control of other apps stays blocked.
+(allow mach-lookup (global-name "com.apple.CoreServices.coreservicesd"))
+
+; Reading: the operating system and the workspace only.
+(allow file-read*
+    (literal "/")
+    (subpath "/bin")
+    (subpath "/sbin")
+    (subpath "/System")
+    (subpath "/usr/bin")
+    (subpath "/usr/sbin")
+    (subpath "/usr/lib")
+    (subpath "/usr/libexec")
+    (subpath "/usr/share")
+    (subpath "/private/var/db/dyld")
+    (subpath "/private/var/db/timezone")
+    (literal "/private/var/select/sh")
+    (literal "/private/etc/localtime")
+    (literal "/private/etc/zshenv")
+    (literal "/dev/null")
+    (literal "/dev/zero")
+    (literal "/dev/random")
+    (literal "/dev/urandom")
+    (subpath "/dev/fd")
+    (subpath (param "WORKSPACE")))
+(deny file-read* (subpath "/System/Volumes/Data"))
+(allow file-read-metadata
+    (literal "/etc")
+    (literal "/private")
+    (literal "/private/etc")
+    (literal "/private/tmp")
+    (literal "/private/var")
+    (literal "/tmp")
+    (literal "/usr")
+    (literal "/var"))
+
+; Writing: the workspace only.
+(allow file-write*
+    (literal "/dev/null")
+    (subpath (param "WORKSPACE")))
+
+; System facts that common tools need.
+(allow sysctl-read
+    (sysctl-name-prefix "hw.")
+    (sysctl-name-prefix "sysctl.")
+    (sysctl-name "machdep.cpu.brand_string")
+    (sysctl-name "vm.loadavg")
+    (sysctl-name "vm.swapusage")
+    (sysctl-name "kern.argmax")
+    (sysctl-name "kern.bootargs")
+    (sysctl-name "kern.maxfilesperproc")
+    (sysctl-name "kern.osproductversion")
+    (sysctl-name "kern.osrelease")
+    (sysctl-name "kern.ostype")
+    (sysctl-name "kern.osvariant_status")
+    (sysctl-name "kern.osversion")
+    (sysctl-name "kern.version"))

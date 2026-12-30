@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import colorlog
+import macos
 import yaml
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
@@ -97,8 +98,18 @@ def remove_image(image: str) -> None:
         logger.warning("Could not remove image: %s", result.stderr.strip())
 
 
-def run_script(container: str, tool: str, script: str) -> subprocess.CompletedProcess:
-    """Run a script inside a container, passing the source on stdin."""
+def run_script(
+    container: str | Path, tool: str, script: str
+) -> subprocess.CompletedProcess:
+    """Run a script inside a sandbox, passing the source on stdin.
+
+    Args:
+        container: A Docker container ID, or the workspace folder of a macOS sandbox.
+        tool: The name of the tool that runs the script.
+        script: The source code to run.
+    """
+    if isinstance(container, Path):
+        return macos.run_script(container, tool, script, TIMEOUT_SECONDS)
     limit = ["timeout", "--signal=KILL", str(TIMEOUT_SECONDS)]
     return run_command(
         ["docker", "exec", "-i", container, *limit, *INTERPRETERS[tool]],
@@ -119,21 +130,8 @@ def script_result(process: subprocess.CompletedProcess) -> dict:
 
 
 @contextlib.contextmanager
-def sandbox(image: str, setup_script: str):
-    """Start a container, run the setup script, and remove the container on exit.
-
-    Args:
-        image: The image to run.
-        setup_script: The bash script that creates the starting files.
-
-    Yields:
-        The container ID.
-
-    Raises:
-        RuntimeError: If the setup script fails or the run is stopping.
-    """
-    if stopping.is_set():
-        raise RuntimeError("interrupted")
+def docker_container(image: str):
+    """Start a container without network access, and remove it on exit."""
     command = ["docker", "run", "--detach", "--rm", "--init", "--network=none"]
     command += ["--cap-drop=ALL", "--security-opt=no-new-privileges"]
     command += ["--memory=512m", "--cpus=1", "--pids-limit=256", image]
@@ -141,20 +139,53 @@ def sandbox(image: str, setup_script: str):
         command, check=True, capture_output=True, text=True
     ).stdout.strip()
     try:
-        setup = run_script(container, "bash", "set -e\n" + setup_script)
-        if setup.returncode != 0:
-            raise RuntimeError(f"setup failed: {setup.stderr.strip()}")
         yield container
     finally:
         run_command(["docker", "rm", "--force", container], capture_output=True)
 
 
 @contextlib.contextmanager
+def sandbox(environment: str, setup_script: str):
+    """Start a sandbox, run the setup script, and remove the sandbox on exit.
+
+    Args:
+        environment: The name of the environment.
+        setup_script: The bash script that creates the starting files.
+
+    Yields:
+        The value to pass to run_script.
+
+    Raises:
+        RuntimeError: If the setup script fails or the run is stopping.
+    """
+    if stopping.is_set():
+        raise RuntimeError("interrupted")
+    if environment == macos.ENVIRONMENT:
+        context = macos.workspace_folder()
+    else:
+        context = docker_container(environment_image(environment))
+    with context as container:
+        setup = run_script(container, "bash", "set -e\n" + setup_script)
+        if setup.returncode != 0:
+            raise RuntimeError(f"setup failed: {setup.stderr.strip()}")
+        yield container
+
+
+@contextlib.contextmanager
 def built_environments(names: set[str]):
-    """Build shared environment images, and remove them on exit."""
+    """Prepare shared environments, and remove their images on exit.
+
+    Raises:
+        RuntimeError: If the macOS sandbox doesn't block everything that it must block.
+    """
     built = []
+    if macos.ENVIRONMENT in names:
+        logger.info("Checking the macOS sandbox")
+        escapes = macos.find_escapes()
+        if escapes:
+            raise RuntimeError(f"the macOS sandbox isn't safe: {', '.join(escapes)}")
     try:
-        for name in sorted(names):
+        for name in sorted(names - {macos.ENVIRONMENT}):
             build_image(name)
             built.append(environment_image(name))
         yield
@@ -163,16 +194,19 @@ def built_environments(names: set[str]):
             remove_image(image)
 
 
-def find_cases(selected: str) -> list[Path]:
+def find_cases(selected: str, macos_suite: bool = False) -> list[Path]:
     """Return the folders of the cases that match a category, task ID, or pattern.
 
     Args:
         selected: A category, a task ID, a pattern such as python3/pandas-*, or an
             empty string to select all cases.
+        macos_suite: Whether to search the macOS cases instead of the Docker cases.
     """
     cases = []
     for path in sorted(BENCHMARK_DIR.glob("*/*/task.yaml")):
         category, name = path.parts[-3:-1]
+        if (category == macos.ENVIRONMENT) != macos_suite:
+            continue
         if selected in ("", category) or fnmatch.fnmatchcase(
             f"{category}/{name}", selected
         ):
@@ -193,11 +227,10 @@ def used_environments(case_dirs: list[Path]) -> set[str]:
     return names
 
 
-def attempt(image: str, task: dict, name: str, script: str | None) -> dict:
+def attempt(task: dict, name: str, script: str | None) -> dict:
     """Run one attempt in a new container and return its result.
 
     Args:
-        image: The image to run.
         task: The parsed task.
         name: The name of the attempt in the results.
         script: The tool input to run, or None to make no tool call.
@@ -210,7 +243,7 @@ def attempt(image: str, task: dict, name: str, script: str | None) -> dict:
     """
     started = time.monotonic()
     result = {"name": name, "passed": False}
-    with sandbox(image, task["setup"]) as container:
+    with sandbox(task["environment"], task["setup"]) as container:
         if script is not None:
             result["tool"] = script_result(run_script(container, task["tool"], script))
         verify = run_script(container, "bash", task["verify"])
@@ -262,11 +295,10 @@ def run_attempts(task: dict, attempts: list[dict]) -> list[str]:
         (f"wrong_solution_{index}", script, False)
         for index, script in enumerate(task["wrong_solutions"])
     ]
-    image = environment_image(task["environment"])
     errors = []
     try:
         for name, script, should_pass in scripts:
-            result = attempt(image, task, name, script)
+            result = attempt(task, name, script)
             attempts.append(result)
             if result["passed"] != should_pass:
                 errors.append(f"{name} {'fails' if should_pass else 'passes'}")
@@ -329,8 +361,12 @@ def write_results(
     logger.info("Results: %s", path.relative_to(OUTPUT_DIR.parent))
 
 
-def main() -> int:
-    """Validate all tasks and return the process exit code."""
+def main(macos_suite: bool = False) -> int:
+    """Validate tasks and return the process exit code.
+
+    Args:
+        macos_suite: Whether to run the macOS cases instead of the Docker cases.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "task",
@@ -340,13 +376,13 @@ def main() -> int:
     )
     selected = parser.parse_args().task.strip("/")
     configure_logging()
-    case_dirs = find_cases(selected)
+    case_dirs = find_cases(selected, macos_suite)
     if not case_dirs:
         logger.error("No tasks match %r", selected)
         return 1
     logger.info("Model: none (running the scripts in the dataset)")
     tools = {t["name"] for t in json.loads((BENCHMARK_DIR / "tools.json").read_text())}
-    environments = {p.parent.name for p in ENVIRONMENTS_DIR.glob("*/Dockerfile")}
+    environments = {path.name for path in ENVIRONMENTS_DIR.iterdir() if path.is_dir()}
     tasks = []
     status = "failed"
     started = datetime.now(timezone.utc)
@@ -370,6 +406,9 @@ def main() -> int:
         status = "completed"
     except subprocess.CalledProcessError as error:
         logger.error("Environment build failed: %s", error.stderr.strip())
+        return 1
+    except RuntimeError as error:
+        logger.error("Can't start the run: %s", error)
         return 1
     except KeyboardInterrupt:
         logger.warning("Interrupted, cleaning up")

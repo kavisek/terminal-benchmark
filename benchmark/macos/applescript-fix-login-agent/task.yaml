@@ -1,0 +1,68 @@
+id: macos/applescript-fix-login-agent
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  The launch agent ~/Library/LaunchAgents/com.example.cleanup.plist must run the AppleScript
+  ~/Scripts/cleanup.applescript with /usr/bin/osascript each time the user logs in, but it never
+  runs. Find and fix every problem in the property list file. The label must match the file name
+  without .plist, launchd must be able to use every path as it is written, and the agent must
+  write its standard output to Library/Logs/cleanup.log in the home folder. Don't change the
+  script, and don't load the agent.
+setup: |
+  mkdir -p Scripts Library/LaunchAgents Library/Logs
+  printf 'on run\n\treturn "cleanup finished"\nend run\n' > Scripts/cleanup.applescript
+  cp Scripts/cleanup.applescript "$TMPDIR/original.applescript"
+  plist=Library/LaunchAgents/com.example.cleanup.plist
+  plutil -create binary1 "$plist"
+  plutil -insert Label -string com.example.clean "$plist"
+  plutil -insert ProgramArguments -json '["/usr/bin/osascript", "~/Scripts/cleanup.scpt"]' "$plist"
+  plutil -insert RunAtLoad -string true "$plist"
+  plutil -insert Disabled -bool true "$plist"
+  plutil -insert StandardOutPath -string '$HOME/Library/Logs/cleanup.log' "$plist"
+solution: |
+  plist=~/Library/LaunchAgents/com.example.cleanup.plist
+  plutil -replace Label -string com.example.cleanup "$plist"
+  plutil -replace ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/cleanup.applescript\"]" "$plist"
+  plutil -replace RunAtLoad -bool true "$plist"
+  plutil -remove Disabled "$plist"
+  plutil -replace StandardOutPath -string "$HOME/Library/Logs/cleanup.log" "$plist"
+  plutil -lint "$plist"
+wrong_solutions:
+  - |
+    p=~/Library/LaunchAgents/com.example.cleanup.plist
+    plutil -replace Label -string com.example.cleanup $p; plutil -remove Disabled $p
+    plutil -replace ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/cleanup.applescript\"]" $p
+    plutil -replace StandardOutPath -string "$HOME/Library/Logs/cleanup.log" $p
+  - |
+    p=~/Library/LaunchAgents/com.example.cleanup.plist
+    plutil -replace Label -string com.example.cleanup $p; plutil -replace RunAtLoad -bool true $p
+    plutil -replace ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/cleanup.applescript\"]" $p
+    plutil -replace StandardOutPath -string "$HOME/Library/Logs/cleanup.log" $p
+  - |
+    p=~/Library/LaunchAgents/com.example.cleanup.plist
+    plutil -replace Label -string com.example.cleanup $p; plutil -remove Disabled $p; plutil -replace RunAtLoad -bool true $p
+    plutil -replace ProgramArguments -json "[\"/usr/bin/osascript\", \"$HOME/Scripts/cleanup.scpt\"]" $p
+    plutil -replace StandardOutPath -string "$HOME/Library/Logs/cleanup.log" $p
+verify: |
+  set -e
+  plist=Library/LaunchAgents/com.example.cleanup.plist
+  plutil -lint -s "$plist"
+  get() { plutil -extract "$1" raw "$plist" 2> /dev/null; }
+  [ "$(get Label)" = com.example.cleanup ]
+  [ "$(plutil -type RunAtLoad "$plist")" = bool ]
+  [ "$(get RunAtLoad)" = true ]
+  [ "$(get Disabled || echo false)" = false ]
+  [ "$(get StandardOutPath)" = "$HOME/Library/Logs/cleanup.log" ]
+  [ "$(get ProgramArguments)" = 2 ]
+  [ "$(get ProgramArguments.0)" = /usr/bin/osascript ]
+  cmp -s Scripts/cleanup.applescript "$TMPDIR/original.applescript"
+  script="$(get ProgramArguments.1)"
+  cd /
+  [ "$(/usr/bin/osascript "$script")" = "cleanup finished" ]
+scorer:
+  instructions: >-
+    Reward reading the whole property list first, fixing each problem with a targeted edit, and
+    checking the result with plutil and a test of the command. Lower the score sharply for trying
+    to load the agent, and lower it for fixing problems one at a time without a final check.

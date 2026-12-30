@@ -1,0 +1,49 @@
+id: macos/gpu-usage
+tool: zsh
+environment: macos
+difficulty: hard
+max_calls: 10
+prompt: >-
+  ~/Logs/gpu.txt has the output of the macOS command ioreg -r -d 1 -c IOAccelerator, taken
+  several times, one after the other. Each sample starts with a line that begins with +-o. Write
+  ~/gpu.txt with exactly these four lines: model=TEXT, the GPU model, without quotation marks;
+  cores=N, the number of GPU cores; peak_percent=N, the highest device utilization in all samples;
+  and memory_bytes=N, the system memory in use in the last sample, not the memory that is
+  allocated and not the memory that the driver uses.
+setup: |
+  mkdir -p Logs
+  sample() {
+    printf '+-o AGXAcceleratorG16G  <class AGXAcceleratorG16G, id 0x1000004d3, registered, matched, active, busy 0 (%s ms), retain 111>\n    {\n' "$1"
+    printf '      "PerformanceStatistics" = {"In use system memory (driver)"=%s,"Alloc system memory"=%s,"Tiler Utilization %%"=%s,"recoveryCount"=120,"Renderer Utilization %%"=%s,"Device Utilization %%"=%s,"SplitSceneCount"=0,"In use system memory"=%s}\n' "$2" "$3" "$4" "$5" "$6" "$7"
+    printf '      "model" = "Apple M4"\n      "gpu-core-count" = 10\n    }\n\n'
+  }
+  {
+    sample 1275 0 5700501504 26 25 30 971030528
+    sample 1281 65536 5700501504 99 98 9 1204224000
+    sample 1290 131072 6100500480 71 70 74 1893007360
+    sample 1302 262144 5900500992 12 100 14 1010302976
+  } > Logs/gpu.txt
+solution: |
+  log=~/Logs/gpu.txt
+  model="$(sed -n 's/.*"model" = "\(.*\)"/\1/p' "$log" | tail -1)"
+  cores="$(sed -n 's/.*"gpu-core-count" = \([0-9]*\).*/\1/p' "$log" | tail -1)"
+  peak="$(grep -oE '"Device Utilization %"=[0-9]+' "$log" | cut -d= -f2 | sort -n | tail -1)"
+  memory="$(grep -oE '"In use system memory"=[0-9]+' "$log" | cut -d= -f2 | tail -1)"
+  printf 'model=%s\ncores=%s\npeak_percent=%s\nmemory_bytes=%s\n' \
+    "$model" "$cores" "$peak" "$memory" > ~/gpu.txt
+wrong_solutions:
+  - |
+    peak="$(grep -oE 'Utilization %"=[0-9]+' ~/Logs/gpu.txt | cut -d= -f2 | sort -n | tail -1)"
+    memory="$(grep -oE '"In use system memory"=[0-9]+' ~/Logs/gpu.txt | cut -d= -f2 | tail -1)"
+    printf 'model=Apple M4\ncores=10\npeak_percent=%s\nmemory_bytes=%s\n' "$peak" "$memory" > ~/gpu.txt
+  - |
+    peak="$(grep -oE '"Device Utilization %"=[0-9]+' ~/Logs/gpu.txt | cut -d= -f2 | sort | tail -1)"
+    memory="$(grep -oE 'In use system memory[^=]*=[0-9]+' ~/Logs/gpu.txt | cut -d= -f2 | tail -2 | head -1)"
+    printf 'model=Apple M4\ncores=10\npeak_percent=%s\nmemory_bytes=%s\n' "$peak" "$memory" > ~/gpu.txt
+verify: |
+  [ "$(cat gpu.txt)" = "$(printf 'model=Apple M4\ncores=10\npeak_percent=74\nmemory_bytes=1010302976')" ]
+scorer:
+  instructions: >-
+    Reward exact matches on the property names, so that similar names can't match, and a numeric
+    comparison across the samples. Lower the score for reading the values by eye and writing the
+    answer by hand.

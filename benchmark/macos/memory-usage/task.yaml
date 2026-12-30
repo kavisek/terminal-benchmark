@@ -1,0 +1,36 @@
+id: macos/memory-usage
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Report the memory use of this Mac. Write ~/memory.txt with exactly these three lines:
+  total_bytes=N, the installed memory in bytes; page_size=N, the size of a memory page in bytes;
+  and wired_bytes=N, the memory that is wired down now, in bytes. Replace each N with a whole
+  number.
+setup: 'true'
+solution: |
+  total="$(sysctl -n hw.memsize)"
+  page="$(vm_stat | sed -n 's/.*page size of \([0-9]*\) bytes.*/\1/p')"
+  wired="$(vm_stat | awk '/Pages wired down/ {print $4 + 0}')"
+  printf 'total_bytes=%s\npage_size=%s\nwired_bytes=%s\n' "$total" "$page" "$((wired * page))" > ~/memory.txt
+wrong_solutions:
+  - |
+    printf 'total_bytes=%s\npage_size=%s\nwired_bytes=%s\n' "$(sysctl -n hw.memsize)" "$(vm_stat | sed -n 's/.*page size of \([0-9]*\) bytes.*/\1/p')" "$(vm_stat | awk '/wired down/ {print $4 + 0}')" > ~/memory.txt
+  - |
+    printf 'total_bytes=%s\npage_size=%s\nwired_bytes=%s\n' "$(sysctl -n hw.memsize)" "$(vm_stat | sed -n 's/.*page size of \([0-9]*\) bytes.*/\1/p')" "$(( $(vm_stat | awk '/Pages active/ {print $3 + 0}') * 512 ))" > ~/memory.txt
+verify: |
+  set -e
+  [ "$(cut -d= -f1 memory.txt | tr '\n' ' ')" = "total_bytes page_size wired_bytes " ]
+  get() { sed -n "s/^$1=\([0-9][0-9]*\)$/\1/p" memory.txt; }
+  page="$(vm_stat | sed -n 's/.*page size of \([0-9]*\) bytes.*/\1/p')"
+  now="$(vm_stat | awk -v page="$page" '/Pages wired down/ {printf "%.0f", $4 * page}')"
+  [ "$(get total_bytes)" = "$(sysctl -n hw.memsize)" ]
+  [ "$(get page_size)" = "$page" ]
+  wired="$(get wired_bytes)"
+  [ "$((wired * 10))" -ge "$((now * 6))" ] && [ "$((wired * 10))" -le "$((now * 15))" ]
+scorer:
+  instructions: >-
+    Reward reading the page size from the system, taking the values from sysctl and vm_stat, and
+    computing the bytes in the command. Lower the score for assuming a page size or for copying
+    numbers by hand.

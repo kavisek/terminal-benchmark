@@ -1,0 +1,34 @@
+id: macos/largest-cache
+tool: zsh
+environment: macos
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Each folder directly inside ~/Library/Caches belongs to one app. Find the folder whose files have
+  the largest total size. Add up the exact size in bytes of every regular file at any depth,
+  including hidden files, and don't use the space that they take up on disk. Write the name of the
+  folder and the total number of bytes to ~/answer.txt, separated by one space.
+setup: |
+  mkdir -p Library/Caches/com.example.{browser/tiles,music/.store/v2,mail}
+  for i in $(seq 1 200); do printf x > "Library/Caches/com.example.browser/tiles/$i"; done
+  head -c 300000 /dev/zero > "Library/Caches/com.example.music/.store/v2/track 1.bin"
+  head -c 1234 /dev/zero > Library/Caches/com.example.music/index
+  head -c 290000 /dev/zero > Library/Caches/com.example.mail/inbox
+  head -c 900000 /dev/zero > Library/Caches/loose.tmp
+solution: |
+  for folder in Library/Caches/*(/); do
+    total="$(find "$folder" -type f -exec stat -f %z {} + | awk '{s += $1} END {print s + 0}')"
+    print -r -- "${folder:t} $total"
+  done | sort -k2 -n | tail -1 > ~/answer.txt
+wrong_solutions:
+  - |
+    cd Library/Caches; du -sk */ | sort -n | tail -1 | awk '{sub("/", "", $2); print $2, $1 * 1024}' > ~/answer.txt
+  - |
+    cd Library/Caches; for d in */; do echo "${d%/} $(find "$d" -type f -not -path '*/.*' -exec stat -f %z {} + | awk '{s+=$1} END {print s+0}')"; done | sort -k2 -n | tail -1 > ~/answer.txt
+verify: |
+  [ "$(cat answer.txt)" = "com.example.music 301234" ]
+scorer:
+  instructions: >-
+    Reward adding exact file sizes with macOS tools, such as stat -f, for every folder in one
+    command. Lower the score for disk-usage values, for GNU-only options that fail on a Mac, or for
+    adding numbers by hand.
