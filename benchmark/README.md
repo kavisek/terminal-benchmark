@@ -67,7 +67,13 @@ prints a table with the following columns for each task, each category, and the 
 | `Calls` | The mean number of tool calls per run |
 | `Invalid` | The total number of invalid tool calls |
 | `Time` | The mean time per run |
+| `Tokens in` | The total input tokens that the model used in all runs |
+| `Tokens out` | The total output tokens that the model used in all runs |
 | `Errors` | Runs that weren't scored because of an error |
+
+After the table, the command prints the total tokens for the model and for the judge.
+Each request sends the whole conversation again, so input tokens grow with each tool
+call. Runs with errors aren't included in the token counts.
 
 API and container errors are reported separately and don't affect the pass rate.
 

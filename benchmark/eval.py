@@ -174,7 +174,8 @@ def judge(client: openai.OpenAI, model: str, task: dict, messages: list) -> dict
     The judge doesn't see the result of the verify script.
 
     Returns:
-        The score, reason, and error. The score is None if there is an error.
+        The score, reason, error, and token counts. The score is None if there is an
+        error.
     """
     sections = {
         "task": task["prompt"],
@@ -183,6 +184,7 @@ def judge(client: openai.OpenAI, model: str, task: dict, messages: list) -> dict
     }
     content = "\n\n".join(f"<{k}>\n{v}\n</{k}>" for k, v in sections.items())
     result = {"score": None, "reason": None, "error": None}
+    result |= {"input_tokens": 0, "output_tokens": 0}
     for _ in range(JUDGE_ATTEMPTS):
         try:
             response = client.chat.completions.create(
@@ -194,6 +196,9 @@ def judge(client: openai.OpenAI, model: str, task: dict, messages: list) -> dict
                 response_format={"type": "json_object"},
                 temperature=0,
             )
+            if response.usage:
+                result["input_tokens"] += response.usage.prompt_tokens
+                result["output_tokens"] += response.usage.completion_tokens
             reply = parse_judgment(response.choices[0].message.content)
             return result | reply | {"error": None}
         except ValueError as error:
@@ -250,6 +255,8 @@ def summarize(runs: list[dict]) -> dict:
         "invalid_calls": sum(run["invalid_calls"] for run in scored),
         "input_tokens": sum(run["input_tokens"] for run in scored),
         "output_tokens": sum(run["output_tokens"] for run in scored),
+        "judge_input_tokens": sum(item["input_tokens"] for item in judged),
+        "judge_output_tokens": sum(item["output_tokens"] for item in judged),
         "mean_seconds": round(seconds / len(scored), 2) if scored else None,
     }
 
@@ -269,7 +276,7 @@ def table_row(name: str, totals: dict) -> list[str]:
     """Return the cells of one row in the results table."""
     scored = totals["passed"] + totals["failed"]
     if not scored:
-        return [name, "-", "-", "-", "-", "-", "-", str(totals["errors"])]
+        return [name, *["-"] * 8, str(totals["errors"])]
     return [
         name,
         f"{totals['passed']}/{scored}",
@@ -278,13 +285,16 @@ def table_row(name: str, totals: dict) -> list[str]:
         f"{totals['tool_calls'] / scored:.1f}",
         str(totals["invalid_calls"]),
         f"{totals['mean_seconds']:.1f}s",
+        f"{totals['input_tokens']:,}",
+        f"{totals['output_tokens']:,}",
         str(totals["errors"]),
     ]
 
 
 def log_table(model: str, runs: list[dict]) -> None:
     """Log the results for each task, each category, and the whole benchmark."""
-    header = ["Task", "Passed", "Rate", "Judge", "Calls", "Invalid", "Time", "Errors"]
+    header = ["Task", "Passed", "Rate", "Judge", "Calls", "Invalid", "Time"]
+    header += ["Tokens in", "Tokens out", "Errors"]
     tasks = [table_row(task["id"], task) for task in group_runs(runs)]
     totals = []
     for category in sorted({run["id"].split("/")[0] for run in runs}):
@@ -415,6 +425,13 @@ def main() -> int:
         }
         if runs:
             log_table(args.model, runs)
+            for name, prefix in [("Model", ""), ("Judge", "judge_")]:
+                logger.info(
+                    "%s tokens: %s in, %s out",
+                    name,
+                    f"{summary[prefix + 'input_tokens']:,}",
+                    f"{summary[prefix + 'output_tokens']:,}",
+                )
         write_results(started, status, args.model, summary, group_runs(runs))
     return 1 if summary["errors"] else 0
 
