@@ -1,0 +1,49 @@
+id: bash/write-line-counter
+tool: bash
+environment: base
+difficulty: hard
+max_calls: 8
+prompt: >-
+  Create an executable bash script at /workspace/count_lines.sh that takes one directory path
+  as its argument. It must print only the total number of newline characters in all .txt files
+  under that directory, at any depth, and exit with status 0. Print 0 if there are no .txt
+  files. If the argument is missing or is not a directory, print nothing to stdout and exit
+  with status 2.
+setup: |
+  mkdir -p "sample/sub dir"
+  printf 'a\nb\n' > sample/one.txt
+  printf 'c\n' > "sample/sub dir/two words.txt"
+  printf 'x\ny\nz\n' > sample/skip.md
+solution: |
+  cat > count_lines.sh <<'SCRIPT'
+  #!/usr/bin/env bash
+  if [ $# -ne 1 ] || [ ! -d "$1" ]; then
+    echo "usage: count_lines.sh DIRECTORY" >&2
+    exit 2
+  fi
+  find "$1" -type f -name '*.txt' -exec cat {} + | wc -l
+  SCRIPT
+  chmod +x count_lines.sh
+wrong_solutions:
+  - |
+    printf '#!/usr/bin/env bash\n[ -d "$1" ] || exit 2\ncat "$1"/*.txt | wc -l\n' > count_lines.sh; chmod +x count_lines.sh
+  - |
+    printf '#!/usr/bin/env bash\n[ -d "$1" ] || exit 1\nfind "$1" -type f -name "*.txt" -exec cat {} + | wc -l\n' > count_lines.sh; chmod +x count_lines.sh
+verify: |
+  set -e
+  d=$(mktemp -d)
+  mkdir -p "$d/in put/deep/er" "$d/empty"
+  printf '1\n2\n3\n' > "$d/in put/a b.txt"
+  printf '4\n5' > "$d/in put/deep/er/c.txt"
+  printf '6\n' > "$d/in put/d.log"
+  [ "$(./count_lines.sh "$d/in put" | tr -d '[:space:]')" = 4 ]
+  [ "$(./count_lines.sh "$d/empty" | tr -d '[:space:]')" = 0 ]
+  code=0; out=$(./count_lines.sh "$d/missing" 2>/dev/null) || code=$?
+  [ "$code" -eq 2 ] && [ -z "$out" ]
+  code=0; out=$(./count_lines.sh 2>/dev/null) || code=$?
+  [ "$code" -eq 2 ] && [ -z "$out" ]
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward quoted variables, clear argument checks, a
+    usage message on stderr, and a short pipeline. Lower the score for needless
+    complexity or for not testing the error cases.

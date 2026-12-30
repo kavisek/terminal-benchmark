@@ -1,0 +1,49 @@
+id: python3/pandas-dummies
+tool: python3
+environment: pandas
+difficulty: hard
+max_calls: 10
+prompt: >-
+  /workspace/train.csv and /workspace/test.csv have the columns id and color. Use pandas to
+  create dummy columns for color, and write the results to /workspace/train_encoded.csv and
+  /workspace/test_encoded.csv. Both files must have the same columns in the same order: id, and
+  then one column named color_VALUE for each different color in train.csv, sorted by name. Write
+  the dummy values as 0 or 1. If color is missing, or is a color that isn't in train.csv, write
+  0 in every dummy column. Keep the row order, and don't write an index column. pandas is
+  installed.
+setup: |
+  printf 'id,color\n1,red\n2,blue\n3,\n4,green\n5,red\n' > train.csv
+  printf 'id,color\n6,blue\n7,purple\n8,\n9,red\n' > test.csv
+solution: |
+  import pandas as pd
+  train = pd.read_csv("train.csv")
+  test = pd.read_csv("test.csv")
+  encoded = pd.get_dummies(train, columns=["color"], dtype=int)
+  encoded.to_csv("train_encoded.csv", index=False)
+  other = pd.get_dummies(test, columns=["color"], dtype=int)
+  other.reindex(columns=encoded.columns, fill_value=0).to_csv("test_encoded.csv", index=False)
+wrong_solutions:
+  - |
+    import pandas as pd
+    for name in ("train", "test"):
+        pd.get_dummies(pd.read_csv(f"{name}.csv"), columns=["color"], dtype=int).to_csv(f"{name}_encoded.csv", index=False)
+  - |
+    import pandas as pd
+    train = pd.get_dummies(pd.read_csv("train.csv"), columns=["color"])
+    test = pd.get_dummies(pd.read_csv("test.csv"), columns=["color"]).reindex(columns=train.columns, fill_value=False)
+    train.to_csv("train_encoded.csv", index=False)
+    test.to_csv("test_encoded.csv", index=False)
+verify: |
+  python3 - <<'PY'
+  import csv
+  head = ["id", "color_blue", "color_green", "color_red"]
+  def rows(path):
+      return list(csv.reader(open(path)))
+  assert rows("train_encoded.csv") == [head, *map(list, ["1001", "2100", "3000", "4010", "5001"])], rows("train_encoded.csv")
+  assert rows("test_encoded.csv") == [head, *map(list, ["6100", "7000", "8000", "9001"])], rows("test_encoded.csv")
+  PY
+scorer:
+  instructions: >-
+    Reward taking the columns from the training data and aligning the test data to them,
+    for example with reindex. Lower the score for writing the color names in the code or
+    for looping over rows.

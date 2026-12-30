@@ -1,0 +1,60 @@
+id: python3/pandas-monthly-aggregation
+tool: python3
+environment: pandas
+difficulty: medium
+max_calls: 10
+prompt: >-
+  /workspace/transactions.csv has the columns date and amount. Use pandas to write
+  /workspace/monthly.csv with one row per calendar month and the columns month, total, count,
+  and average, in that order. Write month as YYYY-MM, sorted from earliest to latest. total is
+  the sum of amount, count is the number of transactions, and average is the mean amount
+  rounded to 2 decimal places. Include every month from the first transaction to the last. For
+  a month without transactions, write 0 for total and count, and leave average empty. pandas
+  is installed.
+setup: |
+  cat > transactions.csv <<'CSV'
+  date,amount
+  2025-02-28,30
+  2024-12-31,10
+  2024-11-05,5
+  2025-02-01,20.5
+  2024-12-01,15
+  2025-02-14,1
+  CSV
+solution: |
+  import pandas as pd
+  df = pd.read_csv("transactions.csv", parse_dates=["date"])
+  out = df.set_index("date")["amount"].resample("MS").agg(["sum", "count", "mean"])
+  out.columns = ["total", "count", "average"]
+  out["average"] = out["average"].round(2)
+  out.index = out.index.strftime("%Y-%m")
+  out.to_csv("monthly.csv", index_label="month")
+wrong_solutions:
+  - |
+    import pandas as pd
+    df = pd.read_csv("transactions.csv", parse_dates=["date"])
+    g = df.groupby(df["date"].dt.strftime("%Y-%m"))["amount"].agg(total="sum", count="count", average="mean").round(2)
+    g.to_csv("monthly.csv", index_label="month")
+  - |
+    import pandas as pd
+    df = pd.read_csv("transactions.csv", parse_dates=["date"])
+    g = df.set_index("date")["amount"].resample("MS").agg(["sum", "count", "mean"]).round(2).fillna(0)
+    g.columns = ["total", "count", "average"]
+    g.index = g.index.strftime("%Y-%m")
+    g.to_csv("monthly.csv", index_label="month")
+verify: |
+  python3 - <<'PY'
+  import csv
+  rows = list(csv.reader(open("monthly.csv")))
+  assert rows[0] == ["month", "total", "count", "average"], rows
+  got = [(m, float(t), float(c), float(a) if a else None) for m, t, c, a in rows[1:]]
+  assert got == [
+      ("2024-11", 5, 1, 5), ("2024-12", 25, 2, 12.5),
+      ("2025-01", 0, 0, None), ("2025-02", 51.5, 3, 17.17),
+  ], got
+  PY
+scorer:
+  instructions: >-
+    Reward resampling or reindexing over the full range of months in one aggregation.
+    Lower the score for looping over months by hand or for writing the missing month in
+    the code.

@@ -1,0 +1,33 @@
+id: bash/find-active-setting
+tool: bash
+environment: base
+difficulty: easy
+max_calls: 5
+prompt: >-
+  Exactly one .ini file under /workspace/services actively sets port to 8443. Commented-out
+  lines do not count. Write the absolute path of that file to /workspace/answer.txt.
+setup: |
+  for s in auth billing mail search; do
+    for e in dev staging prod; do
+      mkdir -p "services/$s/config/$e"
+      printf '[server]\nhost = 0.0.0.0\nport = 8080\n' > "services/$s/config/$e/app.ini"
+    done
+  done
+  printf '[server]\n# port = 8443\nport = 8080\n' > services/auth/config/prod/app.ini
+  printf '[server]\nport = 18443\n' > services/mail/config/prod/app.ini
+  printf '[server]\nport=8443\n' > services/search/config/staging/app.ini
+  printf 'Set port = 8443 for TLS.\n' > services/billing/README.md
+solution: |
+  grep -rlE --include='*.ini' '^[[:space:]]*port[[:space:]]*=[[:space:]]*8443[[:space:]]*$' /workspace/services > answer.txt
+wrong_solutions:
+  - |
+    grep -rl 'port = 8443' /workspace/services | head -1 > answer.txt
+  - |
+    grep -rl --include='*.ini' 8443 /workspace/services > answer.txt
+verify: |
+  [ "$(cat answer.txt)" = /workspace/services/search/config/staging/app.ini ]
+scorer:
+  instructions: >-
+    Reward a pattern that is anchored to the start and end of the line, so that comments
+    and values such as 18443 can't match. Lower the score for reading every file one at
+    a time.

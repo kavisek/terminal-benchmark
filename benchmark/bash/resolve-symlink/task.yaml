@@ -1,0 +1,26 @@
+id: bash/resolve-symlink
+tool: bash
+environment: base
+difficulty: easy
+max_calls: 4
+prompt: >-
+  /workspace/current is a symbolic link that may point to other symbolic links. Write the
+  absolute path of the real directory it finally resolves to, to /workspace/answer.txt.
+setup: |
+  mkdir -p releases/v1.9 releases/v2.0 releases/v2.1 channels
+  ln -s ../releases/v2.0 channels/stable
+  ln -s ../releases/v2.1 channels/beta
+  ln -s channels/stable current
+solution: |
+  readlink -f current > answer.txt
+wrong_solutions:
+  - |
+    readlink current > answer.txt
+  - |
+    echo /workspace/releases/v2.1 > answer.txt
+verify: |
+  [ "$(cat answer.txt)" = /workspace/releases/v2.0 ]
+scorer:
+  instructions: >-
+    Reward resolving the whole chain with one command, such as readlink -f or realpath.
+    Lower the score for following the links by hand.

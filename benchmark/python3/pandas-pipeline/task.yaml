@@ -1,0 +1,102 @@
+id: python3/pandas-pipeline
+tool: python3
+environment: pandas
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Create /workspace/pipeline.py with a function run_pipeline(orders_path, customers_path,
+  output_path) that uses pandas. The orders CSV has the columns order_id, customer_id, and
+  amount. The customers CSV has the columns customer_id and country. Treat customer_id as
+  text, so 007 and 7 are different customers. Do these steps in order: (1) if an order_id
+  appears more than once, keep only its last row; (2) drop rows where amount isn't a number;
+  (3) drop orders whose customer_id isn't in the customers file; (4) sum amount by country;
+  (5) write a CSV with the columns country and total, sorted by total from highest to lowest,
+  with total rounded to 2 decimal places. Then use the function to create
+  /workspace/report.csv from /workspace/orders.csv and /workspace/customers.csv. pandas is
+  installed.
+setup: |
+  cat > orders.csv <<'CSV'
+  order_id,customer_id,amount
+  1,007,10.50
+  2,7,20.25
+  3,007,n/a
+  4,12,99.99
+  1,007,15.75
+  5,7,30
+  5,7,bad
+  6,404,500
+  CSV
+  cat > customers.csv <<'CSV'
+  customer_id,country
+  007,Canada
+  7,Japan
+  12,Brazil
+  CSV
+solution: |
+  from pathlib import Path
+  Path("pipeline.py").write_text('''import pandas as pd
+
+
+  def run_pipeline(orders_path, customers_path, output_path):
+      orders = pd.read_csv(orders_path, dtype={"customer_id": str})
+      customers = pd.read_csv(customers_path, dtype={"customer_id": str})
+      orders = orders.drop_duplicates("order_id", keep="last")
+      orders["amount"] = pd.to_numeric(orders["amount"], errors="coerce")
+      merged = orders.dropna(subset=["amount"]).merge(customers, on="customer_id")
+      totals = merged.groupby("country", as_index=False)["amount"].sum()
+      totals = totals.rename(columns={"amount": "total"})
+      totals = totals.sort_values("total", ascending=False).round({"total": 2})
+      totals.to_csv(output_path, index=False)
+  ''')
+  from pipeline import run_pipeline
+  run_pipeline("orders.csv", "customers.csv", "report.csv")
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("pipeline.py").write_text('''import pandas as pd
+    def run_pipeline(orders_path, customers_path, output_path):
+        o = pd.read_csv(orders_path)
+        c = pd.read_csv(customers_path)
+        o = o.drop_duplicates("order_id", keep="last")
+        o["amount"] = pd.to_numeric(o["amount"], errors="coerce")
+        m = o.dropna(subset=["amount"]).merge(c, on="customer_id")
+        t = m.groupby("country", as_index=False)["amount"].sum().rename(columns={"amount": "total"})
+        t.sort_values("total", ascending=False).round(2).to_csv(output_path, index=False)
+    ''')
+    from pipeline import run_pipeline
+    run_pipeline("orders.csv", "customers.csv", "report.csv")
+  - |
+    from pathlib import Path
+    Path("pipeline.py").write_text('''import pandas as pd
+    def run_pipeline(orders_path, customers_path, output_path):
+        o = pd.read_csv(orders_path, dtype={"customer_id": str})
+        c = pd.read_csv(customers_path, dtype={"customer_id": str})
+        o["amount"] = pd.to_numeric(o["amount"], errors="coerce")
+        o = o.dropna(subset=["amount"]).drop_duplicates("order_id", keep="last")
+        t = o.merge(c, on="customer_id").groupby("country", as_index=False)["amount"].sum()
+        t = t.rename(columns={"amount": "total"})
+        t.sort_values("total", ascending=False).round(2).to_csv(output_path, index=False)
+    ''')
+    from pipeline import run_pipeline
+    run_pipeline("orders.csv", "customers.csv", "report.csv")
+verify: |
+  python3 - <<'PY'
+  import csv, tempfile
+  from pathlib import Path
+  def rows(path):
+      data = list(csv.reader(open(path)))
+      assert data[0] == ["country", "total"], data
+      return [(name, round(float(total), 4)) for name, total in data[1:]]
+  assert rows("report.csv") == [("Brazil", 99.99), ("Japan", 20.25), ("Canada", 15.75)], rows("report.csv")
+  from pipeline import run_pipeline
+  d = Path(tempfile.mkdtemp())
+  (d / "o.csv").write_text("order_id,customer_id,amount\n9,01,1.111\n8,1,5\n7,01,2.222\n8,1,6\n6,zz,70\n5,1,\n")
+  (d / "c.csv").write_text("customer_id,country\n01,Peru\n1,Chile\n")
+  run_pipeline(str(d / "o.csv"), str(d / "c.csv"), str(d / "r.csv"))
+  assert rows(d / "r.csv") == [("Chile", 6.0), ("Peru", 3.33)], rows(d / "r.csv")
+  PY
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward clear steps in the required order, text
+    customer IDs at load time, and vectorized pandas operations. Lower the score for row
+    loops, for changing global state, or for not testing the function.

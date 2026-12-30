@@ -1,0 +1,92 @@
+id: python3/argparse-exclusive-group
+tool: python3
+environment: base
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Create /workspace/convert.py, a command-line script that uses argparse to convert a
+  temperature. Exactly one of these options is required: --celsius VALUE, which converts to
+  Fahrenheit, or --fahrenheit VALUE, which converts to Celsius. VALUE is a number that can be
+  negative, zero, or have decimals. The option --precision sets the number of decimal places,
+  must be 0, 1, 2, 3, or 4, and has a default of 1. The flag --unit adds a space and the letter
+  F or C of the result after the number. Print only the result. If the arguments aren't valid,
+  including when both or neither of the temperature options are given, print nothing to stdout
+  and exit with status 2.
+setup: 'true'
+solution: |
+  from pathlib import Path
+  Path("convert.py").write_text('''import argparse
+
+  parser = argparse.ArgumentParser(description="Convert a temperature.")
+  group = parser.add_mutually_exclusive_group(required=True)
+  group.add_argument("--celsius", type=float)
+  group.add_argument("--fahrenheit", type=float)
+  parser.add_argument("--precision", type=int, choices=range(5), default=1)
+  parser.add_argument("--unit", action="store_true")
+  args = parser.parse_args()
+  if args.celsius is not None:
+      result, unit = args.celsius * 9 / 5 + 32, "F"
+  else:
+      result, unit = (args.fahrenheit - 32) * 5 / 9, "C"
+  print(f"{result:.{args.precision}f}" + (f" {unit}" if args.unit else ""))
+  ''')
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("convert.py").write_text('''import argparse
+    p = argparse.ArgumentParser()
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--celsius", type=float)
+    g.add_argument("--fahrenheit", type=float)
+    p.add_argument("--precision", type=int, choices=range(5), default=1)
+    p.add_argument("--unit", action="store_true")
+    a = p.parse_args()
+    if a.celsius:
+        r, u = a.celsius * 9 / 5 + 32, "F"
+    else:
+        r, u = ((a.fahrenheit or 0) - 32) * 5 / 9, "C"
+    print(f"{r:.{a.precision}f}" + (f" {u}" if a.unit else ""))
+    ''')
+  - |
+    from pathlib import Path
+    Path("convert.py").write_text('''import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("--celsius", type=float)
+    p.add_argument("--fahrenheit", type=float)
+    p.add_argument("--precision", type=int, choices=range(5), default=1)
+    p.add_argument("--unit", action="store_true")
+    a = p.parse_args()
+    if a.celsius is not None:
+        r, u = a.celsius * 9 / 5 + 32, "F"
+    elif a.fahrenheit is not None:
+        r, u = (a.fahrenheit - 32) * 5 / 9, "C"
+    else:
+        p.error("a temperature is required")
+    print(f"{r:.{a.precision}f}" + (f" {u}" if a.unit else ""))
+    ''')
+verify: |
+  python3 - <<'PY'
+  import subprocess, sys
+  def run(*args):
+      p = subprocess.run([sys.executable, "convert.py", *args], capture_output=True, text=True)
+      return p.returncode, p.stdout.strip()
+  good = {
+      ("--celsius", "100"): "212.0",
+      ("--celsius", "0"): "32.0",
+      ("--celsius", "-40", "--unit"): "-40.0 F",
+      ("--fahrenheit", "0", "--precision", "3"): "-17.778",
+      ("--fahrenheit", "98.6", "--unit"): "37.0 C",
+      ("--precision", "0", "--celsius", "36.6"): "98",
+      ("--unit", "--fahrenheit=212", "--precision=4"): "100.0000 C",
+  }
+  for args, want in good.items():
+      assert run(*args) == (0, want), (args, run(*args))
+  for bad in [(), ("--unit",), ("--celsius", "1", "--fahrenheit", "1"), ("--celsius", "hot"),
+              ("--celsius", "1", "--precision", "5"), ("--celsius", "1", "--precision", "-1"), ("--celsius",)]:
+      assert run(*bad) == (2, ""), (bad, run(*bad))
+  PY
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward a required mutually exclusive group and
+    choices for the precision. Lower the score for checking by hand what argparse can
+    check, or for missing help text.

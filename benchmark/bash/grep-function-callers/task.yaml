@@ -1,0 +1,35 @@
+id: bash/grep-function-callers
+tool: bash
+environment: base
+difficulty: hard
+max_calls: 6
+prompt: >-
+  Find every .py file under /workspace/src that calls the function load_config. Don't count
+  the function definition, lines that are comments, import lines, or functions with other
+  names, such as reload_config or load_config_v2. A call can have spaces before the opening
+  parenthesis. Write the absolute paths to /workspace/answer.txt, one per line, in any order.
+setup: |
+  mkdir -p src/core src/jobs src/web
+  printf 'def load_config(path):\n    return path\n' > src/core/config.py
+  printf 'from core.config import load_config\n\ncfg = load_config("a.ini")\n' > src/web/server.py
+  printf 'from core import config\n\ndef run():\n    return start(config.load_config ("b.ini"))\n' > src/jobs/worker.py
+  printf 'from core.config import load_config\n\n    # cfg = load_config("c.ini")\n' > src/jobs/cleanup.py
+  printf 'cfg = reload_config("d.ini")\nnew = load_config_v2("d.ini")\n' > src/web/admin.py
+  printf 'from core.config import (load_config)\n' > src/web/__init__.py
+  printf 'Use load_config("x.ini") to start.\n' > src/README.md
+solution: |
+  grep -rnE --include='*.py' '\bload_config[[:space:]]*\(' /workspace/src \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(#|def |import |from )' \
+    | cut -d: -f1 | sort -u > answer.txt
+wrong_solutions:
+  - |
+    grep -rl --include='*.py' 'load_config(' /workspace/src > answer.txt
+  - |
+    grep -rnE --include='*.py' '\bload_config\(' /workspace/src | grep -vE ':[[:space:]]*(#|def )' | cut -d: -f1 | sort -u > answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf '/workspace/src/jobs/worker.py\n/workspace/src/web/server.py')" ]
+scorer:
+  instructions: >-
+    Reward patterns that use word boundaries, allow spaces before the parenthesis, and
+    exclude definitions, comments, and imports. Lower the score for writing the file
+    list by hand after reading the files.

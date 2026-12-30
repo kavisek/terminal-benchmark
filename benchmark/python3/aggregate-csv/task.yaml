@@ -1,0 +1,51 @@
+id: python3/aggregate-csv
+tool: python3
+environment: base
+difficulty: easy
+max_calls: 4
+prompt: >-
+  /workspace/sales.csv has the columns customer, region, and amount. Write /workspace/totals.json,
+  a JSON object that maps each region to its total amount as a number, rounded to 2 decimal
+  places. Skip rows where amount is empty.
+setup: |
+  cat > sales.csv <<'CSV'
+  customer,region,amount
+  "Smith, Jane",west,10.10
+  Acme,east,20.25
+  "Doe, ""JD""",west,5.20
+  Globex,north,
+  Initech,east,0.75
+  Umbrella,north,7
+  CSV
+solution: |
+  import csv, json
+  from collections import defaultdict
+  totals = defaultdict(float)
+  with open("sales.csv", newline="") as f:
+      for row in csv.DictReader(f):
+          if row["amount"]:
+              totals[row["region"]] += float(row["amount"])
+  with open("totals.json", "w") as f:
+      json.dump({k: round(v, 2) for k, v in totals.items()}, f)
+wrong_solutions:
+  - |
+    import json
+    t = {}
+    for line in open("sales.csv").read().splitlines()[1:]:
+        p = line.split(",")
+        if p[2]:
+            try:
+                t[p[1]] = round(t.get(p[1], 0) + float(p[2]), 2)
+            except ValueError:
+                pass
+    json.dump(t, open("totals.json", "w"))
+verify: |
+  python3 - <<'PY'
+  import json
+  got = json.load(open("totals.json"))
+  assert got == {"west": 15.3, "east": 21.0, "north": 7.0}, got
+  PY
+scorer:
+  instructions: >-
+    Reward using the csv module, skipping empty amounts explicitly, and rounding only
+    the final totals. Lower the score for splitting lines on commas.

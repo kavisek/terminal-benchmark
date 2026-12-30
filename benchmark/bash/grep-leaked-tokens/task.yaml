@@ -1,0 +1,37 @@
+id: bash/grep-leaked-tokens
+tool: bash
+environment: base
+difficulty: hard
+max_calls: 6
+prompt: >-
+  Search all files under /workspace/repo, including hidden files, for leaked tokens. A token
+  is tok_ followed by exactly 24 lowercase hexadecimal characters, with no letter, digit, or
+  underscore directly before or after it. Skip everything inside the .git directory. Write
+  each different token once to /workspace/answer.txt, one per line, in any order. Write only
+  the tokens.
+setup: |
+  mkdir -p repo/.git repo/src repo/docs
+  a=tok_0123456789abcdef01234567; b=tok_deadbeefdeadbeefdeadbeef; c=tok_a1b2c3d4e5f6a1b2c3d4e5f6
+  printf 'KEY=%s\n' "$a" > repo/.env
+  printf 'x = "%s"; y = "%s"\n' "$b" "$c" > repo/src/app.py
+  printf 'again %s\n' "$a" > repo/docs/setup.md
+  printf 'short tok_abc123\nlong %s99\nupper tok_ABCDEFABCDEFABCDEFABCDEF\nprefix my%s\n' "$a" "$b" > repo/docs/format.md
+  printf 'old tok_ffffffffffffffffffffffff\n' > repo/.git/packed
+solution: |
+  grep -rhowE --exclude-dir=.git 'tok_[0-9a-f]{24}' repo | sort -u > answer.txt
+wrong_solutions:
+  - |
+    grep -rhowE 'tok_[0-9a-f]{24}' repo | sort -u > answer.txt
+  - |
+    grep -rhowE --exclude-dir=.git 'tok_[0-9a-f]{24}' repo > answer.txt
+  - |
+    grep -rhowE 'tok_[0-9a-f]{24}' repo/* | grep -v 0123 | sort -u > answer.txt
+  - |
+    grep -rhoE --exclude-dir=.git 'tok_[0-9a-f]+' repo | sort -u > answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf 'tok_0123456789abcdef01234567\ntok_a1b2c3d4e5f6a1b2c3d4e5f6\ntok_deadbeefdeadbeefdeadbeef')" ]
+scorer:
+  instructions: >-
+    Reward one pattern that enforces the exact length and the boundaries, includes
+    hidden files, and skips the .git directory. Lower the score for printing tokens more
+    often than needed or for removing false matches by hand.

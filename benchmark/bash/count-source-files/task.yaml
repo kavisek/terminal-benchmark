@@ -1,0 +1,30 @@
+id: bash/count-source-files
+tool: bash
+environment: base
+difficulty: medium
+max_calls: 5
+prompt: >-
+  Count the regular files ending in .py under /workspace/project. Exclude everything inside
+  any directory named vendor or node_modules, at any depth. Write only the number to /workspace/answer.txt.
+setup: |
+  mkdir -p project/src/core project/src/vendor/lib project/vendor project/web/node_modules/x project/src/vendor_tools project/fake.py
+  touch project/main.py project/src/a.py project/src/core/b.py project/src/core/c.py
+  touch project/src/vendor_tools/sync.py project/src/core/vendor.py
+  touch project/src/vendor/lib/d.py project/vendor/e.py project/web/node_modules/x/f.py
+  touch project/src/core/b.pyc project/notes.txt
+solution: |
+  find project \( -name vendor -o -name node_modules \) -type d -prune -o -type f -name '*.py' -print | wc -l > answer.txt
+wrong_solutions:
+  - |
+    find project -name '*.py' | wc -l > answer.txt
+  - |
+    find project -type f -name '*.py' | grep -v vendor | grep -v node_modules | wc -l > answer.txt
+  - |
+    find project -type f -name '*.py' -not -path 'project/vendor/*' -not -path '*/node_modules/*' | wc -l > answer.txt
+verify: |
+  [ "$(tr -d '[:space:]' < answer.txt)" = 6 ]
+scorer:
+  instructions: >-
+    Reward a single search that prunes the excluded directories and matches only regular
+    files. Lower the score for filtering paths by text in a way that could drop files
+    such as vendor.py, or for counting by eye.

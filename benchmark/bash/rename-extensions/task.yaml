@@ -1,0 +1,41 @@
+id: bash/rename-extensions
+tool: bash
+environment: base
+difficulty: medium
+max_calls: 6
+prompt: >-
+  Rename every file ending in .jpeg under /workspace/photos, at any depth, so that it ends
+  in .jpg instead. Keep the rest of each name and the file contents unchanged. If the .jpg
+  name already exists, leave both files as they are.
+setup: |
+  mkdir -p "photos/summer trip/day 1"
+  echo one > photos/a.jpeg
+  echo two > "photos/summer trip/beach day.jpeg"
+  echo three > "photos/summer trip/day 1/x.jpeg.jpeg"
+  echo keep-jpeg > photos/dup.jpeg
+  echo keep-jpg > photos/dup.jpg
+  echo note > photos/jpeg.txt
+solution: |
+  find photos -type f -name '*.jpeg' -print0 | while IFS= read -r -d '' f; do
+    t="${f%.jpeg}.jpg"
+    [ -e "$t" ] || mv -- "$f" "$t"
+  done
+wrong_solutions:
+  - |
+    for f in $(find photos -name '*.jpeg'); do [ -e "${f%.jpeg}.jpg" ] || mv "$f" "${f%.jpeg}.jpg"; done
+  - |
+    find photos -type f -name '*.jpeg' -print0 | while IFS= read -r -d '' f; do mv "$f" "${f%.jpeg}.jpg"; done
+verify: |
+  set -e
+  [ "$(cat photos/a.jpg)" = one ]
+  [ "$(cat "photos/summer trip/beach day.jpg")" = two ]
+  [ "$(cat "photos/summer trip/day 1/x.jpeg.jpg")" = three ]
+  [ "$(cat photos/dup.jpeg)" = keep-jpeg ]
+  [ "$(cat photos/dup.jpg)" = keep-jpg ]
+  [ "$(cat photos/jpeg.txt)" = note ]
+  [ "$(find photos -type f | wc -l)" -eq 6 ]
+scorer:
+  instructions: >-
+    Reward a loop that is safe for spaces in names, changes only the final extension,
+    and checks for an existing target before each rename. Lower the score sharply for
+    commands that could overwrite or lose a file, even if none was lost.

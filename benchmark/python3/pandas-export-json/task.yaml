@@ -1,0 +1,53 @@
+id: python3/pandas-export-json
+tool: python3
+environment: pandas
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Load /workspace/shipments.csv with pandas and export it to /workspace/shipments.json as a
+  JSON array with one object per row, in the same order. Keep the column names as keys. Write
+  zip as text with its leading zeros, shipped as text in the format YYYY-MM-DD, boxes as an
+  integer, and weight as a number. Write missing values as null. pandas is installed.
+setup: |
+  cat > shipments.csv <<'CSV'
+  id,zip,shipped,boxes,weight
+  1,02139,2025-01-05,3,10.5
+  2,94107,,1,2.25
+  3,00501,2025-02-28,2,
+  CSV
+solution: |
+  import json
+  import pandas as pd
+  df = pd.read_csv("shipments.csv", dtype={"zip": str, "shipped": str})
+  df = df.astype(object).where(df.notna(), None)
+  with open("shipments.json", "w") as f:
+      json.dump(df.to_dict("records"), f)
+wrong_solutions:
+  - |
+    import pandas as pd
+    pd.read_csv("shipments.csv").to_json("shipments.json", orient="records")
+  - |
+    import pandas as pd
+    pd.read_csv("shipments.csv", dtype={"zip": str}, parse_dates=["shipped"]).to_json("shipments.json", orient="records", date_format="iso")
+  - |
+    import pandas as pd
+    pd.read_csv("shipments.csv", dtype={"zip": str}).to_json("shipments.json")
+verify: |
+  python3 - <<'PY'
+  import json
+  def reject(value):
+      raise ValueError(value)
+  got = json.load(open("shipments.json"), parse_constant=reject)
+  want = [
+      {"id": 1, "zip": "02139", "shipped": "2025-01-05", "boxes": 3, "weight": 10.5},
+      {"id": 2, "zip": "94107", "shipped": None, "boxes": 1, "weight": 2.25},
+      {"id": 3, "zip": "00501", "shipped": "2025-02-28", "boxes": 2, "weight": None},
+  ]
+  assert got == want, got
+  assert all(type(row["boxes"]) is int for row in got), got
+  PY
+scorer:
+  instructions: >-
+    Reward setting column types when the data is loaded, so that zip codes are never
+    converted to numbers, and a clear conversion of missing values. Lower the score for
+    restoring lost zeros afterward.

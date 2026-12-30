@@ -1,0 +1,71 @@
+id: python3/fix-median
+tool: python3
+environment: base
+difficulty: medium
+max_calls: 6
+prompt: >-
+  The median function in /workspace/stats.py returns wrong results for some inputs and has
+  an unwanted side effect on its argument. Fix it so that it matches its docstring. Keep the
+  function name and signature.
+setup: |
+  cat > stats.py <<'PY'
+  def median(values):
+      """Return the median of a non-empty list of numbers.
+
+      For an even number of values, return the mean of the two middle values.
+      Raise ValueError if the list is empty. Do not modify the input list.
+      """
+      values.sort()
+      return values[len(values) // 2]
+  PY
+solution: |
+  from pathlib import Path
+  p = Path("stats.py")
+  old = "    values.sort()\n    return values[len(values) // 2]\n"
+  new = """    if not values:
+          raise ValueError("values must not be empty")
+      ordered = sorted(values)
+      mid = len(ordered) // 2
+      if len(ordered) % 2:
+          return ordered[mid]
+      return (ordered[mid - 1] + ordered[mid]) / 2
+  """
+  p.write_text(p.read_text().replace(old, new))
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("stats.py").write_text("""def median(values):
+        values.sort()
+        n = len(values)
+        if not n:
+            raise ValueError
+        return values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+    """)
+  - |
+    from pathlib import Path
+    Path("stats.py").write_text("""def median(values):
+        v = sorted(values)
+        n = len(v)
+        return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+    """)
+verify: |
+  python3 - <<'PY'
+  from stats import median
+  assert median([3, 1, 2]) == 2
+  assert median([4, 1, 3, 2]) == 2.5
+  assert median([7]) == 7
+  data = [9, 1, 5]
+  median(data)
+  assert data == [9, 1, 5]
+  try:
+      median([])
+  except ValueError:
+      pass
+  else:
+      raise AssertionError("no ValueError for empty input")
+  PY
+scorer:
+  instructions: >-
+    Reward a small fix that keeps the docstring and signature, copies the input before
+    sorting, and raises ValueError for an empty list. Lower the score for unrelated
+    changes.

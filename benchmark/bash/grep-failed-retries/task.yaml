@@ -1,0 +1,44 @@
+id: bash/grep-failed-retries
+tool: bash
+environment: base
+difficulty: hard
+max_calls: 6
+prompt: >-
+  In /workspace/app.log, find each line with the level ERROR and the word timeout where the
+  very next line has the level WARN and the text retry failed. The level is the second
+  space-separated field. Write the value of req= from each matching ERROR line to
+  /workspace/answer.txt, one per line, in the order that they appear in the log.
+setup: |
+  cat > app.log <<'LOG'
+  10:00:01 INFO start req=a10
+  10:00:02 ERROR timeout req=b21 host=db1
+  10:00:03 WARN retry failed req=b21
+  10:00:04 ERROR timeout req=c32 host=db1
+  10:00:05 INFO retry ok req=c32
+  10:00:06 WARN retry failed req=z99
+  10:00:07 ERROR disk full req=d43
+  10:00:08 WARN retry failed req=d43
+  10:00:09 INFO last ERROR was a timeout req=e54
+  10:00:10 WARN retry failed req=e54
+  10:00:11 ERROR timeout req=f65 host=db2
+  10:00:12 ERROR timeout req=a76 host=db2
+  10:00:13 WARN retry failed req=a76
+  LOG
+solution: |
+  grep -A1 -E '^[^ ]+ ERROR .*\btimeout\b' app.log \
+    | grep -B1 -E '^[^ ]+ WARN .*retry failed' \
+    | grep -E '^[^ ]+ ERROR ' | grep -oP 'req=\K\S+' > answer.txt
+wrong_solutions:
+  - |
+    grep -A1 'timeout' app.log | grep 'retry failed' | grep -oP 'req=\K\S+' > answer.txt
+  - |
+    grep -E 'ERROR.*timeout' app.log | grep -oP 'req=\K\S+' > answer.txt
+  - |
+    grep 'WARN retry failed' app.log | grep -oP 'req=\K\S+' > answer.txt
+verify: |
+  [ "$(cat answer.txt)" = "$(printf 'b21\na76')" ]
+scorer:
+  instructions: >-
+    Reward an approach that really compares adjacent lines, for example with context
+    options or awk, and that checks the level field instead of any text on the line.
+    Lower the score for writing the answer by hand after reading the log.

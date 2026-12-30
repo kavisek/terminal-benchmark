@@ -1,0 +1,35 @@
+id: bash/top-error-clients
+tool: bash
+environment: base
+difficulty: medium
+max_calls: 6
+prompt: >-
+  /workspace/access.log has one request per line: client IP, method, path, status code, and
+  response bytes, separated by spaces. Find the 3 client IPs with the most responses that
+  have a 5xx status code. Write them to /workspace/answer.txt, one IP per line, highest count
+  first.
+setup: |
+  emit() { for _ in $(seq "$1"); do echo "$2 GET $3 $4 $5"; done; }
+  {
+    emit 40 10.0.0.1 /index 200 512
+    emit 9 10.0.0.2 /api 500 120
+    emit 7 10.0.0.3 /api 503 88
+    emit 5 10.0.0.4 /api 502 90
+    emit 3 10.0.0.5 /api 500 90
+    emit 20 10.0.0.6 /api 404 500
+    emit 15 10.0.0.7 /500 200 503
+  } > access.log
+solution: |
+  awk '$4 ~ /^5[0-9][0-9]$/ {n[$1]++} END {for (ip in n) print n[ip], ip}' access.log | sort -rn | head -3 | cut -d' ' -f2 > answer.txt
+wrong_solutions:
+  - |
+    grep -E ' 5[0-9][0-9]' access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | head -3 | awk '{print $2}' > answer.txt
+  - |
+    cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -3 | awk '{print $2}' > answer.txt
+verify: |
+  [ "$(cat answer.txt)" = "$(printf '10.0.0.2\n10.0.0.3\n10.0.0.4')" ]
+scorer:
+  instructions: >-
+    Reward checking the status field by position, so that a path or size that looks like
+    a 5xx status can't match. Lower the score for a pattern that only works because of
+    this specific data.

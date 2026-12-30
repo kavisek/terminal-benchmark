@@ -1,0 +1,72 @@
+id: python3/pandas-year-over-year
+tool: python3
+environment: pandas
+difficulty: hard
+max_calls: 10
+prompt: >-
+  /workspace/revenue.csv has the columns month, in the format YYYY-MM, and revenue. The rows
+  aren't sorted, and some months are missing. Use pandas to write /workspace/yoy.csv with the
+  columns month, revenue, and yoy_pct, in that order, with one row for each month in the input,
+  sorted from earliest to latest. yoy_pct is the percentage change in revenue from the same
+  month one year earlier, rounded to 1 decimal place, so growth from 100 to 125 is 25.0. Leave
+  yoy_pct empty if the input doesn't have the same month one year earlier. pandas is installed.
+setup: |
+  python3 - <<'PY'
+  import random
+  rows = []
+  for year in (2023, 2024, 2025):
+      for month in range(1, 13):
+          if (year, month) in {(2023, 5), (2024, 3), (2024, 10)}:
+              continue
+          rows.append((f"{year}-{month:02d}", 1000 + 100 * (year - 2023) * month + 37 * month))
+  random.Random(3).shuffle(rows)
+  with open("revenue.csv", "w") as f:
+      f.write("month,revenue\n" + "".join(f"{m},{r}\n" for m, r in rows))
+  PY
+solution: |
+  import pandas as pd
+  df = pd.read_csv("revenue.csv").sort_values("month")
+  period = pd.PeriodIndex(df["month"], freq="M")
+  revenue = pd.Series(df["revenue"].to_numpy(), index=period)
+  previous = revenue.reindex(period - 12).to_numpy()
+  df["yoy_pct"] = ((df["revenue"] / previous - 1) * 100).round(1)
+  df.to_csv("yoy.csv", index=False)
+wrong_solutions:
+  - |
+    import pandas as pd
+    df = pd.read_csv("revenue.csv").sort_values("month")
+    df["yoy_pct"] = (df["revenue"].pct_change(12) * 100).round(1)
+    df.to_csv("yoy.csv", index=False)
+  - |
+    import pandas as pd
+    df = pd.read_csv("revenue.csv").sort_values("month")
+    p = pd.PeriodIndex(df["month"], freq="M")
+    s = pd.Series(df["revenue"].to_numpy(), index=p)
+    df["yoy_pct"] = (df["revenue"] / s.reindex(p - 12).to_numpy() - 1).round(1)
+    df.to_csv("yoy.csv", index=False)
+verify: |
+  python3 - <<'PY'
+  import csv
+  revenue = {}
+  for year in (2023, 2024, 2025):
+      for month in range(1, 13):
+          if (year, month) not in {(2023, 5), (2024, 3), (2024, 10)}:
+              revenue[year, month] = 1000 + 100 * (year - 2023) * month + 37 * month
+  rows = list(csv.reader(open("yoy.csv")))
+  assert rows[0] == ["month", "revenue", "yoy_pct"], rows[0]
+  assert [r[0] for r in rows[1:]] == [f"{y}-{m:02d}" for y, m in sorted(revenue)], rows
+  for (year, month), (_, value, pct) in zip(sorted(revenue), rows[1:]):
+      now, before = revenue[year, month], revenue.get((year - 1, month))
+      assert float(value) == now
+      if before is None:
+          assert pct == "", (year, month, pct)
+      else:
+          want = (now / before - 1) * 100
+          assert abs(float(pct) - want) < 0.0501, (year, month, pct, want)
+          assert float(pct) == round(float(pct), 1), pct
+  PY
+scorer:
+  instructions: >-
+    Reward matching each month to the same month one year earlier by date, for example
+    with a merge or periods. Lower the score for shifting by a number of rows or for
+    looping over rows.

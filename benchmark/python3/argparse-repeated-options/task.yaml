@@ -1,0 +1,94 @@
+id: python3/argparse-repeated-options
+tool: python3
+environment: base
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Create /workspace/job.py with a function parse(argv) that uses argparse to parse a list of
+  argument strings and returns a dict. The arguments are: name, a required positional argument;
+  --tag TAG, which can be repeated; --env KEY=VALUE, which can be repeated; and --size WIDTH
+  HEIGHT, two integers in one option. The dict must have exactly these keys: name, the text;
+  tags, a list of the tags in the order given, or an empty list; env, a dict of the environment
+  values, or an empty dict; and size, a list of two integers, or None. In --env, split at the
+  first equals sign only, so a value can contain equals signs or be empty. If a key is repeated,
+  the last value wins. An --env value without an equals sign, or with an empty key, isn't valid.
+  For arguments that aren't valid, let argparse exit with status 2. Calling parse more than once
+  must not carry over values from earlier calls.
+setup: 'true'
+solution: |
+  from pathlib import Path
+  Path("job.py").write_text('''import argparse
+
+
+  def key_value(text):
+      key, separator, value = text.partition("=")
+      if not separator or not key:
+          raise argparse.ArgumentTypeError("must be KEY=VALUE")
+      return key, value
+
+
+  def parse(argv):
+      parser = argparse.ArgumentParser()
+      parser.add_argument("name")
+      parser.add_argument("--tag", action="append")
+      parser.add_argument("--env", action="append", type=key_value)
+      parser.add_argument("--size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"))
+      args = parser.parse_args(argv)
+      return {
+          "name": args.name,
+          "tags": args.tag or [],
+          "env": dict(args.env or []),
+          "size": args.size,
+      }
+  ''')
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("job.py").write_text('''import argparse
+    def parse(argv):
+        p = argparse.ArgumentParser()
+        p.add_argument("name")
+        p.add_argument("--tag", action="append", default=[])
+        p.add_argument("--env", action="append", default=[])
+        p.add_argument("--size", nargs=2, type=int)
+        a = p.parse_args(argv)
+        return {"name": a.name, "tags": a.tag, "env": dict(e.split("=") for e in a.env), "size": a.size}
+    ''')
+  - |
+    from pathlib import Path
+    Path("job.py").write_text('''import argparse
+    def parse(argv):
+        p = argparse.ArgumentParser()
+        p.add_argument("name")
+        p.add_argument("--tag", nargs="*", default=[])
+        p.add_argument("--env", action="append", default=[], type=lambda t: tuple(t.split("=", 1)))
+        p.add_argument("--size", nargs=2, type=int)
+        a = p.parse_args(argv)
+        return {"name": a.name, "tags": a.tag, "env": dict(a.env), "size": a.size}
+    ''')
+verify: |
+  python3 - <<'PY'
+  import contextlib, io
+  from job import parse
+  assert parse(["a"]) == {"name": "a", "tags": [], "env": {}, "size": None}, parse(["a"])
+  got = parse(["--tag", "x", "--env", "URL=http://h/?q=1", "build", "--tag", "y", "--env", "E=",
+               "--env", "K=1", "--env", "K=2", "--size", "640", "480"])
+  assert got == {"name": "build", "tags": ["x", "y"], "size": [640, 480],
+                 "env": {"URL": "http://h/?q=1", "E": "", "K": "2"}}, got
+  assert parse(["b", "--tag", "z"])["tags"] == ["z"]
+  assert parse(["c"]) == {"name": "c", "tags": [], "env": {}, "size": None}
+  for bad in [[], ["a", "--env", "NOPE"], ["a", "--env", "=v"], ["a", "--size", "1"],
+              ["a", "--size", "1", "x"], ["a", "b"]]:
+      try:
+          with contextlib.redirect_stderr(io.StringIO()):
+              parse(bad)
+      except SystemExit as error:
+          assert error.code == 2, (bad, error.code)
+      else:
+          raise AssertionError(f"accepted {bad}")
+  PY
+scorer:
+  instructions: >-
+    Judge the function that was written. Reward the append action, nargs=2, and a custom
+    type that raises ArgumentTypeError. Lower the score for mutable defaults or for
+    calling sys.exit directly.

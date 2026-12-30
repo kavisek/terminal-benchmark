@@ -1,0 +1,49 @@
+id: python3/pandas-export-csv
+tool: python3
+environment: pandas
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Load /workspace/products.json, a JSON array of objects, with pandas and export it to
+  /workspace/products.csv. Use a semicolon as the separator and include a header row, but no
+  index column. Keep the column order and row order from the input. Write added as YYYY-MM-DD,
+  price with exactly 2 decimal places, and stock as a whole number without a decimal point.
+  Write missing values as NA. pandas is installed.
+setup: |
+  cat > products.json <<'JSON'
+  [{"sku": "A-1", "name": "Desk; oak", "added": "2025-03-01T09:30:00", "price": 199.5, "stock": 4},
+   {"sku": "B-2", "name": "Chaise longue \u00e9t\u00e9", "added": "2025-11-20T00:00:00", "price": 1250, "stock": null},
+   {"sku": "C-3", "name": "Lamp \"Mini\"", "added": "2024-12-31T23:59:00", "price": null, "stock": 12}]
+  JSON
+solution: |
+  import pandas as pd
+  df = pd.read_json("products.json", convert_dates=["added"])
+  df["added"] = df["added"].dt.strftime("%Y-%m-%d")
+  df["stock"] = df["stock"].astype("Int64")
+  df.to_csv("products.csv", sep=";", index=False, float_format="%.2f", na_rep="NA")
+wrong_solutions:
+  - |
+    import pandas as pd
+    df = pd.read_json("products.json", convert_dates=["added"])
+    df.to_csv("products.csv", sep=";", index=False, float_format="%.2f", na_rep="NA", date_format="%Y-%m-%d")
+  - |
+    import pandas as pd
+    df = pd.read_json("products.json", convert_dates=["added"])
+    df["stock"] = df["stock"].astype("Int64")
+    df.to_csv("products.csv", sep=";", float_format="%.2f", na_rep="NA", date_format="%Y-%m-%d")
+verify: |
+  python3 - <<'PY'
+  import csv
+  got = list(csv.reader(open("products.csv", encoding="utf-8", newline=""), delimiter=";"))
+  assert got == [
+      ["sku", "name", "added", "price", "stock"],
+      ["A-1", "Desk; oak", "2025-03-01", "199.50", "4"],
+      ["B-2", "Chaise longue \u00e9t\u00e9", "2025-11-20", "1250.00", "NA"],
+      ["C-3", 'Lamp "Mini"', "2024-12-31", "NA", "12"],
+  ], got
+  PY
+scorer:
+  instructions: >-
+    Reward using to_csv options and pandas types, such as a nullable integer type. Lower
+    the score for building the lines by hand or for formatting code that depends on
+    these exact rows.

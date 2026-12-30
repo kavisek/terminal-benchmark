@@ -1,0 +1,59 @@
+id: python3/pandas-rolling-count
+tool: python3
+environment: pandas
+difficulty: hard
+max_calls: 10
+prompt: >-
+  /workspace/logins.csv has the columns login_id, user, and time. The rows aren't sorted. For
+  each login, count the logins by the same user in the 7 days up to and including that login.
+  Count the login itself, but not a login that is exactly 7 days (168 hours) earlier or more.
+  Use pandas to write /workspace/rolling.csv with the columns login_id and logins_7d, in that
+  order, sorted by login_id. Write the counts as whole numbers without a decimal point. pandas
+  is installed.
+setup: |
+  cat > logins.csv <<'CSV'
+  login_id,user,time
+  5,ana,2025-03-08 09:00:00
+  1,ana,2025-03-01 09:00:00
+  3,ben,2025-03-02 12:00:00
+  2,ana,2025-03-01 09:00:01
+  8,ben,2025-03-20 08:00:00
+  4,ana,2025-03-07 23:00:00
+  7,ben,2025-03-09 11:59:59
+  6,ana,2025-03-08 09:00:02
+  CSV
+solution: |
+  import pandas as pd
+  df = pd.read_csv("logins.csv", parse_dates=["time"]).sort_values(["user", "time"])
+  counts = df.groupby("user").rolling("7D", on="time")["login_id"].count()
+  df["logins_7d"] = counts.to_numpy().astype(int)
+  df.sort_values("login_id")[["login_id", "logins_7d"]].to_csv("rolling.csv", index=False)
+wrong_solutions:
+  - |
+    import pandas as pd
+    df = pd.read_csv("logins.csv", parse_dates=["time"]).sort_values("time")
+    df["logins_7d"] = df.rolling("7D", on="time")["login_id"].count().astype(int)
+    df.sort_values("login_id")[["login_id", "logins_7d"]].to_csv("rolling.csv", index=False)
+  - |
+    import pandas as pd
+    df = pd.read_csv("logins.csv", parse_dates=["time"]).sort_values(["user", "time"])
+    df["logins_7d"] = df.groupby("user").rolling("7D", on="time", closed="both")["login_id"].count().to_numpy().astype(int)
+    df.sort_values("login_id")[["login_id", "logins_7d"]].to_csv("rolling.csv", index=False)
+  - |
+    import pandas as pd
+    df = pd.read_csv("logins.csv", parse_dates=["time"]).sort_values(["user", "time"])
+    df["logins_7d"] = df.groupby("user")["login_id"].rolling(7, min_periods=1).count().to_numpy().astype(int)
+    df.sort_values("login_id")[["login_id", "logins_7d"]].to_csv("rolling.csv", index=False)
+verify: |
+  python3 - <<'PY'
+  import csv
+  got = list(csv.reader(open("rolling.csv")))
+  want = [["login_id", "logins_7d"], ["1", "1"], ["2", "2"], ["3", "1"], ["4", "3"],
+          ["5", "3"], ["6", "3"], ["7", "2"], ["8", "1"]]
+  assert got == want, got
+  PY
+scorer:
+  instructions: >-
+    Reward a time-based rolling window for each user and a safe way to align the results
+    with the original rows. Lower the score for nested loops or for depending on row
+    order without sorting.

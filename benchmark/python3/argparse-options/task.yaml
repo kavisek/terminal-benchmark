@@ -1,0 +1,92 @@
+id: python3/argparse-options
+tool: python3
+environment: base
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Create /workspace/top_words.py, a command-line script that uses argparse. It takes one
+  positional argument, the path of a text file, and these options: -n or --limit, an integer of
+  at least 1 with a default of 3; and -i or --ignore-case, a flag. The script splits the text on
+  whitespace, counts each word, and prints the most common words, up to the limit, one per line
+  as WORD COUNT with one space between them. Sort by count from highest to lowest, and then by
+  word in ascending order. With --ignore-case, convert words to lowercase first. If an argument
+  is missing or not valid, print nothing to stdout and exit with status 2.
+setup: |
+  printf 'the cat The dog\nthe Cat  a dog a\n' > sample.txt
+solution: |
+  from pathlib import Path
+  Path("top_words.py").write_text('''import argparse
+  from collections import Counter
+  from pathlib import Path
+
+
+  def positive_int(text):
+      value = int(text)
+      if value < 1:
+          raise argparse.ArgumentTypeError("must be at least 1")
+      return value
+
+
+  parser = argparse.ArgumentParser(description="Print the most common words.")
+  parser.add_argument("path", type=Path)
+  parser.add_argument("-n", "--limit", type=positive_int, default=3)
+  parser.add_argument("-i", "--ignore-case", action="store_true")
+  args = parser.parse_args()
+  text = args.path.read_text()
+  if args.ignore_case:
+      text = text.lower()
+  counts = Counter(text.split())
+  for word, count in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[: args.limit]:
+      print(word, count)
+  ''')
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("top_words.py").write_text('''import argparse
+    from collections import Counter
+    p = argparse.ArgumentParser()
+    p.add_argument("path")
+    p.add_argument("-n", "--limit", type=int, default=3)
+    p.add_argument("-i", "--ignore-case", action="store_true")
+    a = p.parse_args()
+    t = open(a.path).read()
+    t = t.lower() if a.ignore_case else t
+    for w, c in sorted(Counter(t.split()).items(), key=lambda x: (-x[1], x[0]))[:a.limit]:
+        print(w, c)
+    ''')
+  - |
+    from pathlib import Path
+    Path("top_words.py").write_text('''import argparse
+    from collections import Counter
+    p = argparse.ArgumentParser()
+    p.add_argument("path")
+    p.add_argument("-n", "--limit", type=int, default=3, choices=range(1, 1000))
+    p.add_argument("-i", "--ignore-case", action="store_true")
+    a = p.parse_args()
+    t = open(a.path).read()
+    t = t.lower() if a.ignore_case else t
+    for w, c in Counter(t.split()).most_common(a.limit):
+        print(w, c)
+    ''')
+verify: |
+  python3 - <<'PY'
+  import subprocess, sys, tempfile
+  from pathlib import Path
+  f = str(Path(tempfile.mkdtemp()) / "my words.txt")
+  Path(f).write_text("b a B b\na c A\td\n")
+  def run(*args):
+      p = subprocess.run([sys.executable, "top_words.py", *args], capture_output=True, text=True)
+      return p.returncode, p.stdout.splitlines()
+  assert run(f) == (0, ["a 2", "b 2", "A 1"]), run(f)
+  assert run("--limit", "1", f) == (0, ["a 2"])
+  assert run(f, "-i", "-n", "2") == (0, ["a 3", "b 3"])
+  assert run("--ignore-case", f, "--limit=99") == (0, ["a 3", "b 3", "c 1", "d 1"])
+  for bad in [(), (f, "-n", "0"), (f, "-n", "-2"), (f, "-n", "x"), (f, "--nope")]:
+      assert run(*bad) == (2, []), (bad, run(*bad))
+  assert run("--help")[0] == 0
+  PY
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward a custom type for the limit, a store_true
+    flag, help text, and one clear sort key. Lower the score for checking arguments by
+    hand after parsing.

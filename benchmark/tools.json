@@ -1,0 +1,26 @@
+[
+  {
+    "name": "bash",
+    "description": "Run a command with bash in the /workspace directory of a Linux container. Returns stdout, stderr, and the exit code. Files persist between calls. Shell state, such as the current directory and variables, does not.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "command": {"type": "string", "description": "The bash command to run."}
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "python3",
+    "description": "Run Python 3 source code in the /workspace directory of a Linux container. Returns stdout, stderr, and the exit code. Files persist between calls. Interpreter state, such as variables and imports, does not. Only the standard library is available, unless the task names other packages.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "string", "description": "The Python source code to run."}
+      },
+      "required": ["code"],
+      "additionalProperties": false
+    }
+  }
+]

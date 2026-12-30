@@ -1,0 +1,33 @@
+id: bash/grep-missing-strict-mode
+tool: bash
+environment: base
+difficulty: medium
+max_calls: 5
+prompt: >-
+  Find every .sh file under /workspace/scripts, at any depth, that doesn't have a line that
+  is exactly set -euo pipefail. A commented-out line or a line with other text doesn't count.
+  Write the absolute paths to /workspace/answer.txt, one per line, in any order.
+setup: |
+  mkdir -p "scripts/nightly jobs" scripts/lib
+  printf '#!/bin/bash\nset -euo pipefail\necho ok\n' > scripts/deploy.sh
+  printf '#!/bin/bash\n# set -euo pipefail\necho ok\n' > scripts/build.sh
+  printf '#!/bin/bash\nset -e\necho ok\n' > "scripts/nightly jobs/back up.sh"
+  printf '#!/bin/bash\necho "set -euo pipefail"\n' > scripts/lib/hint.sh
+  printf '#!/bin/bash\n\nset -euo pipefail\n' > scripts/lib/util.sh
+  printf 'no strict mode here\n' > scripts/notes.txt
+solution: |
+  grep -rLx --include='*.sh' 'set -euo pipefail' /workspace/scripts > answer.txt
+wrong_solutions:
+  - |
+    grep -rL --include='*.sh' 'set -euo pipefail' /workspace/scripts > answer.txt
+  - |
+    grep -rLx 'set -euo pipefail' /workspace/scripts > answer.txt
+  - |
+    for f in $(find /workspace/scripts -name '*.sh'); do grep -qx 'set -euo pipefail' $f || echo $f; done > answer.txt
+verify: |
+  [ "$(sort answer.txt)" = "$(printf '%s\n' /workspace/scripts/build.sh /workspace/scripts/lib/hint.sh '/workspace/scripts/nightly jobs/back up.sh' | sort)" ]
+scorer:
+  instructions: >-
+    Reward an exact, whole-line match combined with listing the files that don't match,
+    in a way that is safe for paths with spaces. Lower the score for checking the
+    scripts one at a time.

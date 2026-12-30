@@ -1,0 +1,65 @@
+id: python3/pandas-export-excel
+tool: python3
+environment: pandas
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Load /workspace/sales.csv with pandas and export it to the Excel workbook
+  /workspace/sales.xlsx. The first sheet must be named Summary and have the columns region and
+  total, with one row per region, sorted by region name. After it, add one sheet per region,
+  in the same order, named after the region. Each region sheet must have the columns date,
+  product, and amount for the rows of that region, in the original order. Store dates as real
+  Excel dates, not text, and amounts as numbers. Don't write an index column in any sheet.
+  pandas and openpyxl are installed.
+setup: |
+  cat > sales.csv <<'CSV'
+  date,region,product,amount
+  2025-01-03,West,Lamp,40.5
+  2025-01-02,East,Desk,200
+  2025-01-09,West,Desk,210
+  2025-02-01,North,Chair,75.25
+  2025-01-01,East,Lamp,39.5
+  CSV
+solution: |
+  import pandas as pd
+  df = pd.read_csv("sales.csv", parse_dates=["date"])
+  summary = df.groupby("region", as_index=False)["amount"].sum()
+  summary = summary.rename(columns={"amount": "total"})
+  with pd.ExcelWriter("sales.xlsx", engine="openpyxl") as writer:
+      summary.to_excel(writer, sheet_name="Summary", index=False)
+      for region, rows in df.groupby("region"):
+          rows[["date", "product", "amount"]].to_excel(writer, sheet_name=region, index=False)
+wrong_solutions:
+  - |
+    import pandas as pd
+    df = pd.read_csv("sales.csv")
+    s = df.groupby("region", as_index=False)["amount"].sum().rename(columns={"amount": "total"})
+    with pd.ExcelWriter("sales.xlsx") as w:
+        s.to_excel(w, sheet_name="Summary", index=False)
+        for r, g in df.groupby("region"):
+            g[["date", "product", "amount"]].to_excel(w, sheet_name=r, index=False)
+  - |
+    import pandas as pd
+    df = pd.read_csv("sales.csv", parse_dates=["date"])
+    s = df.groupby("region", as_index=False)["amount"].sum().rename(columns={"amount": "total"})
+    s.to_excel("sales.xlsx", sheet_name="Summary", index=False)
+    for r, g in df.groupby("region"):
+        g[["date", "product", "amount"]].to_excel("sales.xlsx", sheet_name=r, index=False)
+verify: |
+  python3 - <<'PY'
+  from datetime import datetime
+  from openpyxl import load_workbook
+  book = load_workbook("sales.xlsx")
+  assert book.sheetnames == ["Summary", "East", "North", "West"], book.sheetnames
+  got = {s.title: [list(r) for r in s.iter_rows(values_only=True)] for s in book}
+  head = ["date", "product", "amount"]
+  assert got["Summary"] == [["region", "total"], ["East", 239.5], ["North", 75.25], ["West", 250.5]], got
+  assert got["East"] == [head, [datetime(2025, 1, 2), "Desk", 200], [datetime(2025, 1, 1), "Lamp", 39.5]], got
+  assert got["North"] == [head, [datetime(2025, 2, 1), "Chair", 75.25]], got
+  assert got["West"] == [head, [datetime(2025, 1, 3), "Lamp", 40.5], [datetime(2025, 1, 9), "Desk", 210]], got
+  PY
+scorer:
+  instructions: >-
+    Reward one ExcelWriter in a context manager, a loop over the groups, and dates that
+    are parsed when the data is loaded. Lower the score for region names written in the
+    code.

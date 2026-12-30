@@ -1,0 +1,140 @@
+id: python3/argparse-subcommands
+tool: python3
+environment: base
+difficulty: hard
+max_calls: 10
+prompt: >-
+  Create /workspace/todo.py, a command-line script that uses argparse with subcommands. The
+  option --file PATH comes before the subcommand and sets the JSON file that stores the tasks.
+  Its default is todo.json in the current directory. The subcommands are: add TEXT, which adds a
+  task and prints its ID; done ID, which marks a task as done and prints nothing; and list, which
+  prints one line per task in ID order, as ID [ ] TEXT for an open task or ID [x] TEXT for a done
+  task. list has a flag --open that shows only open tasks. IDs are integers that start at 1 and
+  go up by 1. A file that doesn't exist yet counts as an empty list. If the ID given to done
+  doesn't exist, print an error to stderr and exit with status 1. If the subcommand is missing
+  or an argument isn't valid, exit with status 2. Print nothing else to stdout. Keep tasks
+  between runs of the script.
+setup: 'true'
+solution: |
+  from pathlib import Path
+  Path("todo.py").write_text('''import argparse
+  import json
+  import sys
+  from pathlib import Path
+
+
+  def build_parser():
+      parser = argparse.ArgumentParser(description="Manage a list of tasks.")
+      parser.add_argument("--file", type=Path, default=Path("todo.json"))
+      commands = parser.add_subparsers(dest="command", required=True)
+      add = commands.add_parser("add")
+      add.add_argument("text")
+      done = commands.add_parser("done")
+      done.add_argument("id", type=int)
+      show = commands.add_parser("list")
+      show.add_argument("--open", action="store_true")
+      return parser
+
+
+  def main():
+      args = build_parser().parse_args()
+      tasks = json.loads(args.file.read_text()) if args.file.exists() else []
+      if args.command == "list":
+          for number, task in enumerate(tasks, 1):
+              if not (args.open and task["done"]):
+                  print(f"{number} [{'x' if task['done'] else ' '}] {task['text']}")
+          return 0
+      if args.command == "add":
+          tasks.append({"text": args.text, "done": False})
+          print(len(tasks))
+      elif 1 <= args.id <= len(tasks):
+          tasks[args.id - 1]["done"] = True
+      else:
+          print(f"no task with ID {args.id}", file=sys.stderr)
+          return 1
+      args.file.write_text(json.dumps(tasks))
+      return 0
+
+
+  sys.exit(main())
+  ''')
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("todo.py").write_text('''import argparse, json, sys
+    from pathlib import Path
+    p = argparse.ArgumentParser()
+    p.add_argument("--file", type=Path, default=Path("todo.json"))
+    s = p.add_subparsers(dest="command")
+    s.add_parser("add").add_argument("text")
+    s.add_parser("done").add_argument("id", type=int)
+    s.add_parser("list").add_argument("--open", action="store_true")
+    a = p.parse_args()
+    t = json.loads(a.file.read_text()) if a.file.exists() else []
+    if a.command == "add":
+        t.append([a.text, False]); print(len(t))
+    elif a.command == "done":
+        if not 1 <= a.id <= len(t):
+            sys.exit("no such task")
+        t[a.id - 1][1] = True
+    elif a.command == "list":
+        for i, (x, d) in enumerate(t, 1):
+            if not (a.open and d):
+                print(f"{i} [{'x' if d else ' '}] {x}")
+    a.file.write_text(json.dumps(t))
+    ''')
+  - |
+    from pathlib import Path
+    Path("todo.py").write_text('''import argparse, json, sys
+    from pathlib import Path
+    p = argparse.ArgumentParser()
+    p.add_argument("--file", type=Path, default=Path("todo.json"))
+    s = p.add_subparsers(dest="command", required=True)
+    s.add_parser("add").add_argument("text")
+    s.add_parser("done").add_argument("id", type=int)
+    s.add_parser("list").add_argument("--open", action="store_true")
+    a = p.parse_args()
+    t = json.loads(a.file.read_text()) if a.file.exists() else []
+    if a.command == "add":
+        t.append([a.text, False]); print(len(t))
+    elif a.command == "done":
+        try:
+            t[a.id - 1][1] = True
+        except IndexError:
+            sys.exit("no such task")
+    else:
+        for i, (x, d) in enumerate(t, 1):
+            if not (a.open and d):
+                print(f"{i} [{'x' if d else ' '}] {x}")
+    a.file.write_text(json.dumps(t))
+    ''')
+verify: |
+  python3 - <<'PY'
+  import subprocess, sys, tempfile
+  from pathlib import Path
+  script = str(Path("todo.py").resolve())
+  d = tempfile.mkdtemp()
+  def run(*args):
+      p = subprocess.run([sys.executable, script, *args], capture_output=True, text=True, cwd=d)
+      return p.returncode, p.stdout.splitlines(), bool(p.stderr.strip())
+  assert run("list") == (0, [], False), run("list")
+  assert run("add", "buy milk") == (0, ["1"], False)
+  assert run("add", "caf\u00e9 [x]") == (0, ["2"], False)
+  assert run("add", "third") == (0, ["3"], False)
+  assert run("done", "2") == (0, [], False)
+  assert run("list") == (0, ["1 [ ] buy milk", "2 [x] caf\u00e9 [x]", "3 [ ] third"], False), run("list")
+  assert run("list", "--open")[1] == ["1 [ ] buy milk", "3 [ ] third"]
+  assert (Path(d) / "todo.json").is_file()
+  assert run("--file", "other list.json", "add", "x")[:2] == (0, ["1"])
+  assert run("--file", "other list.json", "list")[1] == ["1 [ ] x"]
+  for missing in ("9", "0"):
+      assert run("done", missing) == (1, [], True), (missing, run("done", missing))
+  for bad in [(), ("nope",), ("add",), ("done", "x"), ("list", "--closed")]:
+      assert run(*bad)[:2] == (2, []), (bad, run(*bad))
+  assert len(run("list")[1]) == 3
+  PY
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward required subparsers, small functions for
+    each command, and errors on stderr. Lower the score for reading sys.argv directly or
+    for repeated load and save code.

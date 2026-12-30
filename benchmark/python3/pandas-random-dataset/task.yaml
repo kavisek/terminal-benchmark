@@ -1,0 +1,80 @@
+id: python3/pandas-random-dataset
+tool: python3
+environment: pandas
+difficulty: medium
+max_calls: 10
+prompt: >-
+  Create /workspace/generate.py with a function generate(rows, seed) that returns a random
+  pandas DataFrame with these columns: id, the integers from 1 to rows in order; date, a
+  datetime column with random days from 2025-01-01 to 2025-12-31, both included, with no time
+  of day; category, the text A, B, or C with probabilities 0.5, 0.3, and 0.2; and value, a
+  normal distribution with a mean of 100 and a standard deviation of 15. The same seed must
+  always give the same data, and different seeds must give different data. There must be no
+  missing values. pandas and numpy are installed.
+setup: 'true'
+solution: |
+  from pathlib import Path
+  Path("generate.py").write_text('''import numpy as np
+  import pandas as pd
+
+
+  def generate(rows, seed):
+      rng = np.random.default_rng(seed)
+      days = pd.date_range("2025-01-01", "2025-12-31")
+      return pd.DataFrame(
+          {
+              "id": np.arange(1, rows + 1),
+              "date": days[rng.integers(0, len(days), rows)],
+              "category": rng.choice(["A", "B", "C"], rows, p=[0.5, 0.3, 0.2]),
+              "value": rng.normal(100, 15, rows),
+          }
+      )
+  ''')
+wrong_solutions:
+  - |
+    from pathlib import Path
+    Path("generate.py").write_text('''import numpy as np
+    import pandas as pd
+    def generate(rows, seed):
+        rng = np.random.default_rng()
+        days = pd.date_range("2025-01-01", "2025-12-31")
+        return pd.DataFrame({"id": np.arange(1, rows + 1), "date": days[rng.integers(0, 365, rows)],
+            "category": rng.choice(["A", "B", "C"], rows, p=[0.5, 0.3, 0.2]), "value": rng.normal(100, 15, rows)})
+    ''')
+  - |
+    from pathlib import Path
+    Path("generate.py").write_text('''import numpy as np
+    import pandas as pd
+    def generate(rows, seed):
+        rng = np.random.default_rng(seed)
+        days = pd.date_range("2025-01-01", "2025-12-31")
+        return pd.DataFrame({"id": np.arange(1, rows + 1), "date": days[rng.integers(0, 365, rows)],
+            "category": rng.choice(["A", "B", "C"], rows), "value": rng.normal(100, 15, rows)})
+    ''')
+verify: |
+  python3 - <<'PY'
+  import pandas as pd
+  from generate import generate
+  df = generate(20000, 7)
+  assert list(df.columns) == ["id", "date", "category", "value"], df.columns
+  assert df["id"].tolist() == list(range(1, 20001))
+  assert not df.isna().any().any()
+  assert pd.api.types.is_datetime64_any_dtype(df["date"])
+  assert (df["date"] == df["date"].dt.normalize()).all()
+  assert df["date"].min() == pd.Timestamp("2025-01-01") and df["date"].max() == pd.Timestamp("2025-12-31")
+  assert df["date"].nunique() == 365
+  share = df["category"].value_counts(normalize=True)
+  assert set(share.index) == {"A", "B", "C"}
+  for name, want in {"A": 0.5, "B": 0.3, "C": 0.2}.items():
+      assert abs(share[name] - want) < 0.025, share
+  assert abs(df["value"].mean() - 100) < 1 and abs(df["value"].std() - 15) < 0.8
+  assert abs(df["value"].skew()) < 0.15 and abs(df["value"].kurt()) < 0.3
+  assert df.equals(generate(20000, 7))
+  assert not df["value"].equals(generate(20000, 8)["value"])
+  assert len(generate(5, 1)) == 5
+  PY
+scorer:
+  instructions: >-
+    Judge the script that was written. Reward one local NumPy generator created from the
+    seed, vectorized sampling, and a check of the results. Lower the score for setting
+    the global random seed or for generating rows in a loop.

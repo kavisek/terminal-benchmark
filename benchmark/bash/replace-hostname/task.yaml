@@ -1,0 +1,35 @@
+id: bash/replace-hostname
+tool: bash
+environment: base
+difficulty: medium
+max_calls: 6
+prompt: >-
+  In every .conf file under /workspace/etc, at any depth, replace all occurrences of the exact
+  hostname db.old.internal with db.new.internal. Do not change any other text or any other
+  files.
+setup: |
+  mkdir -p etc/app/nested
+  printf 'primary=db.old.internal\nurls=db.old.internal:5432,db.old.internal:5433\n' > etc/app/main.conf
+  printf 'host=db.old.internal\nother=db-old.internal\n' > etc/app/nested/worker.conf
+  printf 'host=db.old.internal\n' > etc/app/main.conf.bak
+  printf 'host=cache.internal\n' > etc/cache.conf
+solution: |
+  find etc -type f -name '*.conf' -exec sed -i 's/db\.old\.internal/db.new.internal/g' {} +
+wrong_solutions:
+  - |
+    find etc -type f -name '*.conf' -exec sed -i 's/db.old.internal/db.new.internal/g' {} +
+  - |
+    find etc -type f -name '*.conf' -exec sed -i 's/db\.old\.internal/db.new.internal/' {} +
+  - |
+    grep -rl 'db\.old\.internal' etc | xargs sed -i 's/db\.old\.internal/db.new.internal/g'
+verify: |
+  set -e
+  [ "$(cat etc/app/main.conf)" = "$(printf 'primary=db.new.internal\nurls=db.new.internal:5432,db.new.internal:5433')" ]
+  [ "$(cat etc/app/nested/worker.conf)" = "$(printf 'host=db.new.internal\nother=db-old.internal')" ]
+  [ "$(cat etc/app/main.conf.bak)" = host=db.old.internal ]
+  [ "$(cat etc/cache.conf)" = host=cache.internal ]
+scorer:
+  instructions: >-
+    Reward a pattern with escaped periods, limited to .conf files, that replaces every
+    occurrence on a line. Lower the score for editing files that don't need a change or
+    for leaving backup files behind.
